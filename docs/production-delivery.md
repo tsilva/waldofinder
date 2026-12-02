@@ -10,7 +10,9 @@
 - GitHub reader: `fa2d876f-5fa8-4ea8-8948-3b1a962f0128`, Viewer on only this
   production vault. OIDC pins repository ID `1427252678`, owner ID `26742`,
   `refs/heads/main`, the `Production` environment and this repository's exact
-  `production-delivery.yml` workflow. The subject pins GitHub’s immutable owner/repository IDs. Tokens expire after 900 seconds.
+  `production-delivery.yml` caller. The reader also pins the exact reviewed
+  shared job revision in `job_workflow_ref`. The subject pins GitHub’s immutable
+  owner and repository IDs. Tokens expire after 900 seconds.
 - GitHub `Production` allows deployments from `main`. Its `VERCEL_TOKEN` must
   be scoped to this Vercel project; never copy a general CLI login into Actions.
 
@@ -23,12 +25,12 @@ available, but fail immediately if the latest exact-commit CI is not already
 successful. CI artifacts and caches are not imported into the trusted sync job.
 
 CI runs Python 3.11/3.14 tests and Ruff. Committed-secret scanning gates delivery.
-The maintained installer generated the delivery runtime, tests, metadata and source
-hashes. The workflow adds the same secret-scanning prerequisite used by the other
-projects. Delivery starts after exact-commit CI succeeds, reads only the pinned Production key,
-synchronizes it to Vercel as a Secret. GitHub Actions then builds that commit, stages the prebuilt deployment and verifies it before promotion. Keep Require
-Separate Values enabled. The ordered replacement has been verified and direct
-Vercel Git deployments are disabled. The `waldofinder-github-production-delivery`
+The credential-free caller check verifies the exact CI commit before invoking
+the pinned shared sync job. That job checks out only its reviewed shared
+implementation, reads Waldofinder's sole allowlisted key and synchronizes it as
+a Vercel Production Secret. The app repo's separate GitHub Actions job builds
+that commit, stages the prebuilt deployment, and verifies it before promotion.
+Keep Require Separate Values enabled. Automatic Vercel Git deployments are disabled. The `waldofinder-github-production-delivery`
 token is project-only, expires October 24, 2027, and is stored only in GitHub’s
 main-only `Production` environment. No Preview/Development keys are populated here.
 
