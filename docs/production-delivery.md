@@ -28,8 +28,9 @@ CI runs Python 3.11/3.14 tests and Ruff. Committed-secret scanning gates deliver
 The credential-free caller check verifies the exact CI commit before invoking
 the pinned shared sync job. That job checks out only its reviewed shared
 implementation, reads Waldofinder's sole allowlisted key and synchronizes it as
-a Vercel Production Secret. The app repo's separate GitHub Actions job builds
-that commit, stages the prebuilt deployment, and verifies it before promotion.
+a Vercel Production Secret. The separate shared `production-vercel-prebuilt.yml@main` entry point
+builds that commit, stages the prebuilt deployment, and verifies it before promotion.
+The entry point calls a reviewed, pinned prebuilt workflow.
 Keep Require Separate Values enabled. Automatic Vercel Git deployments are disabled. The `waldofinder-github-production-delivery`
 token is project-only, expires October 24, 2027, and is stored only in GitHub’s
 main-only `Production` environment. No Preview/Development keys are populated here.
@@ -138,7 +139,4 @@ Use **Actions → Production delivery → Run workflow → main** with **stage_p
 
 ## Sentry release monitoring
 
-Production builds read `PUBLIC_SENTRY_DSN` from public Config and attach
-browser errors to the exact Git commit in `tsilva/waldofinder`. The shared browser
-build uploads source maps for the listed JavaScript files before creating the
-prebuilt deployment. GitHub Production supplies the upload credential.
+The Production build supplies `PUBLIC_SENTRY_DSN` from public Config. The shared workflow seals browser source maps, then uploads them to `tsilva/waldofinder` under the exact deployment commit using the trusted Production job. Promotion requires Sentry to confirm the upload. The app build and Vercel runtime never receive the upload key.
