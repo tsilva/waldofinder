@@ -104,11 +104,14 @@ jobs:
         github.event.workflow_run.path == '.github/workflows/ci.yml' &&
         github.event.workflow_run.repository.id == github.repository_id &&
         github.event.workflow_run.head_repository.id == github.repository_id))
-    uses: tsilva/.github/.github/workflows/vercel-prebuilt.yml@e11e1d0beb80276055c14630c2bc1e9515a94eaa
+    uses: tsilva/.github/.github/workflows/production-sentry-static-prebuilt.yml@main
     with:
+      browser_sources: '["src/waldofinder/static/app.js","src/waldofinder/static/hosted.js"]'
+      public_environment: '["PUBLIC_SENTRY_DSN"]'
       project_id: prj_9JcFTUe60qgFgxkAazfm01UcpXnA
       project_name: waldofinder
       production_domains: '["waldofinder.tsilva.eu"]'
       promote: ${{ !inputs.stage_prebuilt }}
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

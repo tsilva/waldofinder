@@ -135,3 +135,10 @@ READY`. Never bypass a failed integration check to make delivery green.
 ## Staging a prebuilt deployment
 
 Use **Actions → Production delivery → Run workflow → main** with **stage_prebuilt** selected to build and verify a Vercel deployment while production domains keep serving the live release. Leave the option clear for a production delivery.
+
+## Sentry release monitoring
+
+Production builds read `PUBLIC_SENTRY_DSN` from public Config and attach
+browser errors to the exact Git commit in `tsilva/waldofinder`. The shared browser
+build uploads source maps for the listed JavaScript files before creating the
+prebuilt deployment. GitHub Production supplies the upload credential.
