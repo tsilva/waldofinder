@@ -85,9 +85,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-delivery.yml@81e1cc6304534c2b8ad3666b4e10ad1b3c7b0a50
-    with:
-      sync_only: true
+    uses: tsilva/.github/.github/workflows/production-ga4-runtime-sync.yml@main
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
@@ -108,12 +106,12 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@f13c0e322fb00aa8bbefdfb8d25a3740734737d2
+    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@d1b7e580319cf6024116468bb5f06d55157cf773
     with:
       project_id: prj_9JcFTUe60qgFgxkAazfm01UcpXnA
       project_name: waldofinder
       production_domains: '["waldofinder.tsilva.eu"]'
-      public_environment: '["PUBLIC_SENTRY_DSN"]'
+      public_environment: '["PUBLIC_SENTRY_DSN","PUBLIC_GA_MEASUREMENT_ID"]'
       browser_sources: '["src/waldofinder/static/app.js","src/waldofinder/static/hosted.js"]'
       promote: ${{ !inputs.stage_prebuilt }}
     secrets:
