@@ -25,7 +25,7 @@ available, but fail immediately if the latest exact-commit CI is not already
 successful. CI artifacts and caches are not imported into the trusted sync job.
 
 CI runs Python 3.11/3.14 tests and Ruff. Committed-secret scanning gates delivery.
-The credential-free caller check verifies the exact CI commit before invoking
+The shared `production-ci-check.yml@main` verifies the exact CI commit before invoking
 the pinned shared sync job. That job checks out only its reviewed shared
 implementation, reads Waldofinder's sole allowlisted key and synchronizes it as
 a Vercel Production Secret. The separate shared `production-vercel-prebuilt.yml@main` entry point
