@@ -1,0 +1,14 @@
+name: Dependency review
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@0754b41e54f0b6cf7682de46e7d4d50ca3abe6c0
