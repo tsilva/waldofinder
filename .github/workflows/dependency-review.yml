@@ -11,4 +11,4 @@ permissions:
 
 jobs:
   dependency-review:
-    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@0754b41e54f0b6cf7682de46e7d4d50ca3abe6c0
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@68c58730521d6e816c62926c3c0d77616f60cb70
