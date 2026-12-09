@@ -8,6 +8,28 @@ from waldofinder.report import write_report
 from waldofinder.search import search, search_models
 
 
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"prompt_tokens": 123, "completion_tokens": 0, "cost": 0.0000123},
+        {"input_tokens": 123, "output_tokens": 0, "cost": 0.0000123},
+    ],
+)
+def test_report_counts_chat_and_decisions_usage_without_changing_observations(tmp_path, usage):
+    class TokenProvider(Fake):
+        def classify(self, model, image):
+            return super().classify(model, image) | {"usage": usage}
+
+    image = Image.new("RGB", (80, 60))
+    row = search(image, "test", TokenProvider("absent"), CONFIG, tmp_path / "model-00")
+    write_report(image, {"config": CONFIG, "models": [row]}, tmp_path)
+    assert row["requests"] == 2
+    assert row["prompt_tokens"] == 246 and row["completion_tokens"] == 0
+    assert row["reported_cost_usd"] == pytest.approx(0.0000246)
+    assert row["cost_complete"]
+    assert all(observation["usage"] == usage for observation in row["observations"])
+
+
 def test_direct_boxes_query_full_image_once_per_model_in_parallel(tmp_path):
     barrier = threading.Barrier(2)
 

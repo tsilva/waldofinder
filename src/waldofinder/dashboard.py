@@ -29,6 +29,8 @@ from .provider import (
     prompt_for_strategy,
     public_models,
     supports_effort,
+    supports_strategy,
+    supports_structured,
 )
 from .reference import DEFAULT_REFERENCE, distractor_manifest, load_distractors, load_reference
 from .report import write_report
@@ -206,7 +208,10 @@ class Dashboard:
                 {
                     "id": name,
                     "name": row.get("name", name),
-                    "structured": "structured_outputs" in row.get("supported_parameters", []),
+                    "structured": supports_structured(row),
+                    "strategies": [
+                        s for s in ("grid", "binary", "bbox") if supports_strategy(name, s)
+                    ],
                     "released": datetime.fromtimestamp(row["created"], UTC).date().isoformat(),
                     "reasoning_efforts": [
                         effort for effort in REASONING_EFFORTS if supports_effort(row, effort)
@@ -454,6 +459,10 @@ class Dashboard:
                 if config["structured"] and any(not catalog[m]["structured"] for m in models):
                     raise DashboardError(
                         "A selected model does not advertise structured output support."
+                    )
+                if any(not supports_strategy(m, config["strategy"]) for m in models):
+                    raise DashboardError(
+                        "Gemini Decision 1 supports grid and binary searches, not bounding boxes."
                     )
             if (
                 not replay

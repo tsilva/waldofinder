@@ -10,8 +10,14 @@ from datetime import UTC, datetime
 from io import BytesIO
 
 import httpx
+from PIL import Image
 
-from .credentials import CredentialError, environment_key, native_agent_vault, native_mode
+from .credentials import (
+    CredentialError,
+    environment_key,
+    native_agent_vault,
+    native_mode,
+)
 from .geometry import validate_bbox
 from .reference import DEFAULT_REFERENCE, distractor_content, load_distractors, load_reference
 
@@ -56,6 +62,17 @@ SEARCH_LABEL = "SEARCH CROP — decide whether Waldo is present in this image on
 REASONING_EFFORTS = ("low", "medium", "high")
 IMAGE_DETAIL = "original"
 REFERENCE_DETAIL = "auto"
+DECISION_MODEL = "google/gemini-decision-1"
+DECISION_PROMPT_VERSION = "waldo-distractor-occlusion-decisions-v1"
+DECISION_IMAGE_ENCODING = {"format": "WEBP", "quality": 85, "method": 6}
+DECISION_MAX_EDGE = 1024
+DECISION_REFERENCE_MAX_EDGE = 512
+DECISION_PROMPT = PROMPT.split("Return only a JSON object with:", 1)[0]
+DECISION_CRITERIA = {
+    "present": "Visible, coherent identifying features support Waldo's presence in the SEARCH CROP.",
+    "absent": "Waldo is not present in the SEARCH CROP.",
+    "uncertain": "Resolution, occlusion or ambiguous identity prevents a reliable decision.",
+}
 LOCALIZATION_VERSION = "waldo-direct-localization-v1"
 LOCALIZATION_PROMPT = (
     PROMPT.split("Judge only the SEARCH CROP.", 1)[0]
@@ -84,7 +101,17 @@ LOCALIZATION_LABEL = "SEARCH IMAGE — locate Waldo in this full image only."
 LOCALIZATION_ENCODING = {"format": "JPEG", "quality": 90, "subsampling": 0, "optimize": True}
 
 
-def encode_search_image(image, *, localization=False):
+def encode_decision_image(image, max_edge):
+    prepared = image.convert("RGB")
+    prepared.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+    stream = BytesIO()
+    prepared.save(stream, **DECISION_IMAGE_ENCODING)
+    return stream.getvalue()
+
+
+def encode_search_image(image, *, localization=False, model=None):
+    if model == DECISION_MODEL:
+        return encode_decision_image(image, DECISION_MAX_EDGE), "image/webp"
     stream = BytesIO()
     if localization:
         image.convert("RGB").save(stream, **LOCALIZATION_ENCODING)
@@ -102,11 +129,23 @@ def prompt_for_strategy(strategy):
 
 
 def supports_effort(model, effort):
+    if model.get("id") == DECISION_MODEL:
+        return False
     parameters = model.get("supported_parameters", [])
     efforts = (model.get("reasoning") or {}).get("supported_efforts")
     return bool({"reasoning", "reasoning_effort"}.intersection(parameters)) and (
         efforts is None or effort in efforts
     )
+
+
+def supports_structured(model):
+    return model.get("id") == DECISION_MODEL or "structured_outputs" in model.get(
+        "supported_parameters", []
+    )
+
+
+def supports_strategy(model, strategy):
+    return model != DECISION_MODEL or strategy != "bbox"
 
 
 SCHEMA = {
@@ -195,7 +234,13 @@ def model_is_2026(model):
         and not name.startswith(("~", "openrouter/"))
         and ":batch" not in name
         and "image" in model.get("architecture", {}).get("input_modalities", [])
-        and model.get("architecture", {}).get("output_modalities", []) == ["text"]
+        and (
+            model.get("architecture", {}).get("output_modalities", []) == ["text"]
+            or (
+                name == DECISION_MODEL
+                and model.get("architecture", {}).get("output_modalities", []) == ["decisions"]
+            )
+        )
     )
 
 
@@ -207,7 +252,14 @@ def public_models():
     with httpx.Client(**settings) as client:
         response = client.get("https://openrouter.ai/api/v1/models")
         response.raise_for_status()
-        return {m["id"]: m for m in response.json()["data"] if model_is_2026(m)}
+        models = response.json()["data"]
+        response = client.get(
+            "https://openrouter.ai/api/v1/models",
+            params={"output_modalities": "decisions", "input_modalities": "image"},
+        )
+        response.raise_for_status()
+        models += [m for m in response.json()["data"] if m["id"] == DECISION_MODEL]
+        return {m["id"]: m for m in models if model_is_2026(m)}
 
 
 class OpenRouter:
@@ -239,9 +291,33 @@ class OpenRouter:
     def close(self):
         self.client.close()
 
+    def decision_references(self):
+        if not hasattr(self, "_decision_references"):
+            references = {"waldo": self.reference, **getattr(self, "distractors", {})}
+            self._decision_references = {
+                name: encode_decision_image(
+                    Image.open(BytesIO(ref.png)), DECISION_REFERENCE_MAX_EDGE
+                )
+                for name, ref in references.items()
+            }
+        return self._decision_references
+
+    def reference_artifacts(self, model):
+        if model != DECISION_MODEL:
+            return {}
+        return {
+            "reference.webp" if name == "waldo" else f"{name}-reference.webp": raw
+            for name, raw in self.decision_references().items()
+        }
+
     def classify(self, model, image):
         localization = getattr(self, "localization", False)
-        raw_image, mime = encode_search_image(image, localization=localization)
+        decisions = model == DECISION_MODEL
+        if decisions and localization:
+            raise ProviderError(
+                "Gemini Decision 1 supports grid and binary searches, not bounding boxes."
+            )
+        raw_image, mime = encode_search_image(image, localization=localization, model=model)
         encoded = base64.b64encode(raw_image).decode("ascii")
         body = {
             "model": model,
@@ -297,7 +373,7 @@ class OpenRouter:
             }
         elif "reasoning_effort" in supported:
             body["reasoning_effort"] = effort
-        if self.structured:
+        if self.structured and not decisions:
             body["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {
@@ -306,17 +382,48 @@ class OpenRouter:
                     "schema": LOCALIZATION_SCHEMA if localization else SCHEMA,
                 },
             }
+        endpoint = "https://openrouter.ai/api/v1/chat/completions"
+        if decisions:
+            content = body["messages"][0]["content"]
+            reference_parts = [part for part in content[:-1] if part["type"] == "image_url"]
+            for part, raw in zip(reference_parts, self.decision_references().values(), strict=True):
+                part["image_url"]["url"] = "data:image/webp;base64," + base64.b64encode(raw).decode(
+                    "ascii"
+                )
+            # Decisions accepts plain text strings and top-level image parts in state.
+            state = [row["text"] if row["type"] == "text" else row for row in content[1:]]
+            state[-1]["image_url"]["detail"] = "high"
+            body = {
+                "model": model,
+                "state": state,
+                "questions": {
+                    "waldo": {
+                        "type": "choice",
+                        "instructions": getattr(self, "prompt", DECISION_PROMPT).split(
+                            "Return only a JSON object with:", 1
+                        )[0],
+                        "criteria": DECISION_CRITERIA,
+                    }
+                },
+                "provider": {"allow_fallbacks": False, "require_parameters": True},
+            }
+            endpoint = "https://openrouter.ai/api/alpha/decisions"
         start = time.monotonic()
         try:
-            response = self.client.post("https://openrouter.ai/api/v1/chat/completions", json=body)
+            response = self.client.post(
+                endpoint, json=body, headers={"Connection": "close"} if decisions else None
+            )
         except httpx.HTTPError:
             raise ProviderError(
                 "OpenRouter transport failed; request may have been billed."
             ) from None
         if response.status_code != 200:
-            raise ProviderError(
-                f"OpenRouter HTTP {response.status_code}; response body suppressed."
+            origin = (
+                "Agent Vault"
+                if response.headers.get("X-Agent-Vault-Decision") in {"blocked", "error"}
+                else "OpenRouter"
             )
+            raise ProviderError(f"{origin} HTTP {response.status_code}; response body suppressed.")
         try:
             payload = response.json()
         except ValueError:
@@ -329,13 +436,40 @@ class OpenRouter:
         try:
             if "error" in payload:
                 raise ValueError
-            choice = payload["choices"][0]
-            if not isinstance(choice, dict):
-                raise ValueError
-            finish_reason = choice.get("finish_reason")
-            if finish_reason not in ("stop", "end_turn"):
-                raise ValueError
-            answer = parse_answer(choice["message"]["content"], localization=localization)
+            if decisions:
+                choice = payload["answers"]["waldo"]
+                if choice["type"] != "choice":
+                    raise ValueError
+                answer = parse_answer(
+                    json.dumps(
+                        {
+                            "decision": choice["choice"],
+                            "confidence": choice["confidence"],
+                            "reason": "Typed decision; this model does not return visible-evidence text.",
+                        }
+                    )
+                )
+                if "probabilities" in choice:
+                    probabilities = choice["probabilities"]
+                    if (
+                        not isinstance(probabilities, dict)
+                        or set(probabilities) != set(DECISION_CRITERIA)
+                        or any(
+                            type(p) not in (int, float) or not math.isfinite(p) or not 0 <= p <= 1
+                            for p in probabilities.values()
+                        )
+                        or not math.isclose(sum(probabilities.values()), 1, abs_tol=0.001)
+                    ):
+                        raise ValueError
+                    answer["probabilities"] = probabilities
+            else:
+                choice = payload["choices"][0]
+                if not isinstance(choice, dict):
+                    raise ValueError
+                finish_reason = choice.get("finish_reason")
+                if finish_reason not in ("stop", "end_turn"):
+                    raise ValueError
+                answer = parse_answer(choice["message"]["content"], localization=localization)
         except (KeyError, IndexError, TypeError, ValueError):
             raise ProviderError(
                 "Invalid, refused or truncated model answer.", generation_id, usage, finish_reason
@@ -350,15 +484,37 @@ class OpenRouter:
                     for k in ("max_tokens", "temperature", "reasoning", "reasoning_effort")
                     if k in body
                 },
-                "prompt_version": getattr(
+                "prompt_version": DECISION_PROMPT_VERSION
+                if decisions
+                else getattr(
                     self, "prompt_version", LOCALIZATION_VERSION if localization else PROMPT_VERSION
                 ),
-                "reference_sha256": self.reference.sha256,
+                "reference_sha256": hashlib.sha256(self.decision_references()["waldo"]).hexdigest()
+                if decisions
+                else self.reference.sha256,
                 "distractor_sha256": {
-                    name: ref.sha256 for name, ref in getattr(self, "distractors", {}).items()
+                    name: hashlib.sha256(self.decision_references()[name]).hexdigest()
+                    if decisions
+                    else ref.sha256
+                    for name, ref in getattr(self, "distractors", {}).items()
                 },
-                "image_detail": IMAGE_DETAIL,
+                "image_detail": "high" if decisions else IMAGE_DETAIL,
                 "reference_detail": REFERENCE_DETAIL,
+                **(
+                    {
+                        "api": "decisions",
+                        "connection": "close",
+                        "question": body["questions"]["waldo"],
+                        "search_image_encoding": DECISION_IMAGE_ENCODING,
+                        "search_image_max_edge": DECISION_MAX_EDGE,
+                        "search_image_size": list(Image.open(BytesIO(raw_image)).size),
+                        "search_image_sha256": hashlib.sha256(raw_image).hexdigest(),
+                        "reference_encoding": DECISION_IMAGE_ENCODING,
+                        "reference_max_edge": DECISION_REFERENCE_MAX_EDGE,
+                    }
+                    if decisions
+                    else {}
+                ),
                 **(
                     {
                         "bbox_format": "xyxy_normalized_0_1000",

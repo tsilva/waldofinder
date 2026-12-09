@@ -1,8 +1,36 @@
 import json
 
+import pytest
 from PIL import Image
 
 from waldofinder.cli import execute, parser
+from waldofinder.provider import DECISION_MODEL
+
+
+@pytest.mark.parametrize("options", [["--strategy", "bbox"], ["--reasoning-effort", "high"]])
+def test_cli_rejects_unsupported_decision_controls_before_provider(tmp_path, monkeypatch, options):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-cli-validation")
+    image = tmp_path / "scene.png"
+    Image.new("RGB", (17, 11)).save(image)
+    monkeypatch.setattr(
+        "waldofinder.cli.public_models", lambda: {DECISION_MODEL: {"id": DECISION_MODEL}}
+    )
+
+    def provider(_):
+        pytest.fail("Unsupported settings must fail before provider creation")
+
+    monkeypatch.setattr("waldofinder.cli.OpenRouter", provider)
+    args = parser().parse_args(["run", str(image), "--model", DECISION_MODEL, *options])
+    with pytest.raises(ValueError, match="supports grid|reasoning effort"):
+        execute(args)
+
+
+def test_cli_lists_decisions_as_typed_output(monkeypatch, capsys):
+    monkeypatch.setattr(
+        "waldofinder.cli.public_models", lambda: {DECISION_MODEL: {"id": DECISION_MODEL}}
+    )
+    assert execute(parser().parse_args(["models"])) == 0
+    assert f"{DECISION_MODEL}\tstructured=True" in capsys.readouterr().out
 
 
 def test_offline_preview_and_refuse_overwrite(tmp_path):

@@ -40,8 +40,12 @@ def write_report(image, result, output):
         costs = [u.get("cost") for u in usages]
         model["reported_cost_usd"] = sum(c for c in costs if isinstance(c, (int, float)))
         model["cost_complete"] = len(costs) > 0 and all(isinstance(c, (int, float)) for c in costs)
-        model["prompt_tokens"] = sum(u.get("prompt_tokens", 0) or 0 for u in usages)
-        model["completion_tokens"] = sum(u.get("completion_tokens", 0) or 0 for u in usages)
+        model["prompt_tokens"] = sum(
+            u.get("prompt_tokens", u.get("input_tokens", 0)) or 0 for u in usages
+        )
+        model["completion_tokens"] = sum(
+            u.get("completion_tokens", u.get("output_tokens", 0)) or 0 for u in usages
+        )
         reasoning = [
             (u.get("completion_tokens_details") or {}).get("reasoning_tokens") for u in usages
         ]

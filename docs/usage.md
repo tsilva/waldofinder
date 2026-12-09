@@ -198,10 +198,14 @@ uv --config-file uv.toml run waldofinder run data/beach.png --strategy binary --
   --model google/gemini-4-argon --max-requests 32 --output runs/binary
 ```
 
-Live requests read `OPENROUTER_API_KEY` from the supplied application environment.
-No cached login or credential helper is consulted. Explicit protected sessions
-retain their placeholder, proxy and TLS checks. Missing configuration fails
-before model requests; offline preview needs no credentials.
+Live local and hosted requests read `OPENROUTER_API_KEY` from the application
+environment. Missing configuration fails explicitly; no credential helper,
+implicit cache or login is consulted. An explicitly configured proxied session
+keeps its placeholder, route and TLS guards. Public model discovery needs no
+credentials; offline `preview` makes no model requests.
+
+Live runs send cropped images to OpenRouter and the selected model provider and
+incur API charges.
 
 Live operations in an agent credential session require the matching scoped
 connection. An unrelated session stops before opening an OpenRouter client.
@@ -234,6 +238,168 @@ unpadded region. Adjacent positive crops may describe the same character.
 `--threshold 0.7` applies to the model's self-reported decision confidence.
 Uncertain and low-confidence decisions continue through binary search; they do
 not count as detections. This score is not a calibrated probability.
+
+### Experimental priority refinement
+
+[`experiments/priority_search.py`](../experiments/priority_search.py) provides
+`priority_search(size, evaluate, ...)` for controlled experiments. The callback
+receives a `Region` and returns a validated provider answer. This experimental
+function does not change the dashboard or CLI's default search.
+
+It starts from four geometric coarse regions and visits their live queues in
+turn. Within each region, the highest presence score is refined first;
+alternative branches stay queued. Confident absences are pruned. A positive
+parent is retained when both successfully evaluated children lose positive
+support. Depth, minimum size and request limits bound refinement.
+
+Every evaluation, including a replayed answer or error, consumes request budget.
+An exact-input replay must preserve the model version, prompt, image bytes,
+references and request settings. Report fresh charges separately from replayed
+usage, and avoid presenting mixed replay/live time as a fresh speed benchmark.
+Returned candidates still need visual review: confidence alone cannot establish
+identity, and a smaller positive crop may clip identifying features.
+
+[`experiments/recenter_search.py`](../experiments/recenter_search.py) provides a
+separate continuation experiment. It merges overlapping candidate fragments,
+adds context, and asks Decisions choice questions about presence, the centre's
+horizontal/vertical fifth, and framing. It translates a crop without resizing
+and evaluates that position before shrinking. Framing must preserve all
+scene-visible character parts with margin; hidden parts are not required.
+Exploration confidence thresholds are configurable and must be frozen per run.
+Final checks retain fixed requirements: presence at least 0.7 and contained
+framing at least 0.65 in separate requests on the exact saved crop. The global
+callback budget includes those checks and reserves room for a larger supported
+fallback. Errors consume budget, and repeated position cycles stop before
+rebilling an identical scan. This is a continuation from earlier candidates,
+not a fresh full-scene search, and model agreement still needs visual identity
+and boundary review. It does not change application defaults.
+
+[`experiments/verify_identity.py`](../experiments/verify_identity.py) adds an
+experimental final identity gate. `verify` asks separate typed questions for
+identity, visible round glasses, headwear and lower clothing. It uses the same
+three independent appearance references, with no target coordinates or examples
+from the scene. `multiview_verdict` combines an original crop and a 3× nearest
+neighbour view: both must choose Waldo and confirm round glasses plus either
+the matching bobble hat or linked blue trousers, each feature at confidence
+0.6 or higher. A confident incompatible feature or other identity vetoes the
+match. Unreadable evidence returns `uncertain`, not `absent`; transport failures
+remain errors. These thresholds are experimental, not calibrated probabilities.
+The gate can abstain on a head-only candidate even when both identity choices
+lean toward Waldo: unreadable hat and lower clothing leave its second required
+feature unsupported. This must be reported as uncertainty rather than absence.
+
+Both requests consume the global inference budget. Magnification changes the
+transmitted pixels without recovering detail; the two views are related evidence,
+not independent identity judgments. Final framing and visual review remain
+separate checks. The stricter single-view prototype and optional model-located
+head focus are available for controlled comparisons; a coarse head estimate can
+clip useful features. Application search and verification defaults are unchanged.
+
+[`experiments/focused_verification.py`](../experiments/focused_verification.py)
+tests joint head-and-context verification. Model-selected head-centre bands
+generate a focus crop; the same operation can refine it once more. Source-pixel
+floors and clamping bound each crop. No annotated target coordinates are used
+for localization. A request includes the three appearance references, the
+original candidate context and the focused head as five separately labeled
+images. Native and enlarged head inputs are separate conditions; enlargement
+does not restore detail.
+
+The experimental gate requires explicit same-person binding, visible facial
+identity support, round glasses and a Waldo identity answer, each at confidence
+0.6 or higher. Occluded/unreadable hat and clothing are neutral; clearly readable
+contradictions can veto a match. A wrong or uncertain focus remains inconclusive
+rather than proving the context is negative. Experiments must freeze the focus
+stages, primary view, sensitivity views and controls before evaluation, and
+count localization and verification against the same global call budget. This
+controlled verification protocol is separate from the current full-search
+verifier and does not change application defaults.
+
+[`experiments/band_search.py`](../experiments/band_search.py) tests a separate
+low-call search starting from the whole image. One Decisions request asks for
+horizontal and vertical head-location bands (five per axis by default). The product
+of the two returned band probabilities ranks all intersections. The top two cells each receive
+one more such request; products along each path rank the resulting candidates.
+Unknown probability mass is retained rather than renormalized away. These
+products are ranking heuristics, not calibrated joint probabilities: separate
+axis answers can describe different people.
+
+Each selected cell becomes a window two cell widths and heights across
+(40% of its parent's dimensions with five bands),
+centred on the cell and clamped to the source bounds. The overlap preserves
+boundary context. Up to two distinct candidate windows then receive two head
+localization calls and one native head-and-context verification call each,
+using the focused verifier above. A full attempt therefore uses at most nine
+inference calls, including localization and verification; it can stop sooner
+on acceptance, unknown head location, an error or a smaller hard call cap.
+The fixed two-parent beam leaves other cells untested. The existing
+1024-pixel long-edge transport limit means tiny full-scene
+features may not provide useful first-level localization. A later verifier
+cannot recover a person outside the selected beam. Fewer requests do not by
+themselves guarantee lower wall-clock latency.
+This experimental API does not change the application's search defaults or the existing best-first
+driver. Pass a source-cropping callback to `band_search(size, evaluate)`; it
+receives `(box, mode, head_box=None)` and returns typed Decisions results.
+
+`bands_per_axis=10` selects a 10x10 search grid while keeping the same number
+of requests and the same two-cell crop margin. The callback must use
+`map_location(provider, crop, bands=10)` for `bands` requests; head localization
+and verification retain their existing five-band/identity schemas. After two
+levels, ten-band candidate windows span about 4% of the original dimensions,
+versus 16% with five bands. Head-size floors clamp to the actual context and
+cannot restore source parts already excluded. More choices per request can
+change tokens, cost, latency and reliability even when the call cap is unchanged.
+Freeze the search granularity separately from the focused head granularity.
+
+[`experiments/face_mesh.py`](../experiments/face_mesh.py) is a separate face-only
+condition. For a ten-band mesh, each map request batches 20 independent choice
+questions: whether Waldo's identifiable face has its centre in each row or
+column, with `yes`, `no` and `uncertain` answers. Each region's own `P(yes)`
+contributes to the intersection/path score; axis scores are not normalized to
+sum to one. Multiple regions can be positive or uncertain. The same two-parent,
+two-level beam and two-cell crop margin select up to two candidate contexts.
+
+Each candidate then receives one face-presence question on the entire context,
+without head-localization calls or separate clothing/glasses gates. A `yes` at
+confidence 0.6 or higher accepts, a `no` at that confidence rejects, and other
+answers abstain. Source identity and clipping still require visual review;
+acceptance alone is not ground truth. The experiment uses at most five API
+requests per complete error-free scene, but at most 62 typed questions, so fewer
+requests do not necessarily mean less billed work. A callback supplied to
+`face_mesh(size, evaluate)` receives `face_map` or `face_check`; call
+`ask_face(provider, crop, whole=mode == "face_check")` with matched band count.
+This changes both search scoring and final verification compared with the
+location-based mesh, and does not alter application defaults.
+
+[`experiments/full_search.py`](../experiments/full_search.py) composes a fresh
+whole-image search with those stages. The current version uses one global best-first tree:
+after evaluating four coarse regions, it expands the node with the highest
+`probabilities.present`. A chosen-class confidence is only a fallback ranking
+signal. There is no fixed discovery-confidence threshold, negative pruning or
+26-call discovery quota. Alternatives remain queued even at low scores; errors
+inherit their parent's rank rather than establishing absence.
+
+At a manageable node size (default unpadded longest side 320), the strongest node gets
+up to three recentering calls and three reserved final checks. Uncertain identity
+or request errors preserve the branch's presence priority; unreadable features
+do not establish absence. A confidently rejected identity can lower the branch's
+ranking using visible-feature support. The branch then returns to the tree for
+further splitting. Other branches can take priority. The same node and exact
+final box are not repeatedly verified.
+Discovery therefore continues with unused budget. All phases, including errors,
+share the default 50-call cap. Final identity and contained-framing requirements
+remain strict and apply to the exact evaluated source box.
+
+The search stops on a verified candidate, its call cap, or depth/size exhaustion.
+Pending branches and unresolved terminal crops remain explicit; a capped search
+does not clear the whole image. Ranking across crop scales and feature scores is
+heuristic, not a calibrated Bayesian posterior. The callback supplies provider
+requests and magnification; source annotations are only for post-run visual
+scoring. No previous candidates or cross-run answer cache are loaded. Historical
+version-1 results used a separate fixed discovery allocation and are not results
+of this new policy. Existing application defaults are unchanged.
+
+Version 2 lowered priority for uncertainty as well as rejection. Version 3
+corrects that feedback rule; earlier frozen results retain their original policy.
 
 ### Direct bounding box
 
@@ -333,13 +499,35 @@ reference together tests their combined effect, not their individual contributio
   are validated locally. Invalid, refused or truncated answers remain errors,
   never negative results. Provider errors are redacted.
 - Model IDs are checked against the current OpenRouter image-input/text-output
-  catalog, restricted to models released in 2026. Floating routers, batch variants
+  catalog plus Gemini Decision 1's Decisions catalog entry, restricted to models released in 2026. Floating routers, batch variants
   and image-generation endpoints are excluded. Availability depends on the account and provider. `models` lists
   current options; the examples are starting points, not accuracy rankings.
   Optional temperature and reasoning settings follow each model’s advertised
   capabilities. Reasoning effort defaults to low; choose low, medium or high in
   **More settings** or pass `--reasoning-effort high`. Medium/high are rejected
   before inference when a selected model does not advertise support.
+- `google/gemini-decision-1` supports grid and binary searches through
+  [OpenRouter's Decisions API](https://openrouter.ai/docs/guides/community/multimodal-decisions).
+  For example, use `--strategy binary --model google/gemini-decision-1` with `run`.
+  It receives labeled target, distractor and search images and chooses
+  `present`, `absent` or `uncertain`. The returned confidence and optional choice
+  probabilities are saved; confidence is not a calibrated detection probability.
+  It returns no free-text evidence, so the reason field states that limitation.
+  Search image detail is `high` (reference detail is `auto`); each observation's
+  `request_settings` records these settings and the Decisions prompt version.
+  Images use WebP quality 85: search crops fit within a 1024-pixel longest edge
+  and references within 512 pixels, preserving aspect ratio without upscaling.
+  This bounds uploads on slow connections; it is a different input condition
+  from the original-resolution PNG path used by chat models. Each model's folder
+  saves the exact transmitted reference and crop WebP files; observations record
+  wire hashes, encoding and search-image dimensions. For slow uploads, start with
+  `--concurrency 1` before increasing parallelism.
+  Decisions requests close their connections after each response to avoid reuse
+  of stale connections during uploads.
+  Typed output works with or without `--structured`. Bounding-box searches and
+  medium/high reasoning effort are rejected before inference. Output-token caps,
+  temperature and reasoning parameters are omitted because this API does not
+  support them; request-count and timeout limits still apply.
 - A terminal positive is a **candidate**, not proof Waldo was found. Pruned
   negatives can be wrong. No accuracy is reported without independent human
   ground truth. A single image cannot establish general model performance.
@@ -356,7 +544,7 @@ runs/grid/
   summary.csv               # per-model time, calls, errors, tokens and cost
   model-00/
     annotated.png           # region outlines and labels for review
-    crops/                  # exact inputs: PNG, or root.jpg for direct boxes
+    crops/                  # exact inputs: PNG, Decision WebP, or direct-box JPEG
 ```
 
 Annotations use red for terminal candidates, amber for other present/uncertain
@@ -365,6 +553,10 @@ and padded bounds, requested/returned model, provider, generation ID, latency,
 usage (including reported reasoning-token counts), requested effort, early-stop
 reason and untested regions. Provider-reported cost totals can
 be incomplete; `cost_complete` distinguishes missing costs from real zero cost.
+Token totals accept both Chat Completions' `prompt_tokens`/`completion_tokens`
+and Decisions' `input_tokens`/`output_tokens`; observations retain their original
+usage fields. HTTP errors distinguish proxy failures from upstream failures
+when the proxy supplies its routing decision, while withholding response bodies.
 Search reports are checkpointed after each completed model. Interrupting a model
 may leave its crops without a completed result. Raw API envelopes and image
 base64 strings are not saved.

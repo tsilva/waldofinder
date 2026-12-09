@@ -50,15 +50,21 @@ def _search(image, models, provider, config, outputs, on_event, cancel, on_model
 
     for index, output in enumerate(outputs):
         (output / "crops").mkdir(parents=True, exist_ok=True)
+        for name, raw in getattr(provider, "reference_artifacts", lambda _: {})(
+            models[index]
+        ).items():
+            (output / name).write_bytes(raw)
         emit(index, "model_started")
         queued(index, initial)
 
     def evaluate(index, region):
         box = region.padded(image.size, config["overlap"])
         crop = image.crop(box)
-        extension = "jpg" if config["strategy"] == "bbox" else "png"
+        raw, mime = encode_search_image(
+            crop, localization=config["strategy"] == "bbox", model=models[index]
+        )
+        extension = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[mime]
         filename = f"crops/{region.id}.{extension}"
-        raw, _ = encode_search_image(crop, localization=config["strategy"] == "bbox")
         (outputs[index] / filename).write_bytes(raw)
         record = {"region": asdict(region), "crop_box": box, "crop": filename}
         emit(index, "region_started", **record)

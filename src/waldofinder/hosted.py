@@ -248,7 +248,11 @@ class HostedHandler(BaseHTTPRequestHandler):
                             if event["type"] == "region_started":
                                 p = event["payload"]
                                 crop = session.folder / f"model-{p['model_index']:02d}" / p["crop"]
-                                mime = "image/jpeg" if crop.suffix == ".jpg" else "image/png"
+                                mime = {
+                                    ".jpg": "image/jpeg",
+                                    ".png": "image/png",
+                                    ".webp": "image/webp",
+                                }[crop.suffix]
                                 p["crop_data_url"] = (
                                     f"data:{mime};base64,"
                                     + base64.b64encode(crop.read_bytes()).decode()

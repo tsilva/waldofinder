@@ -11,3 +11,10 @@ Read [usage](docs/usage.md) for commands and result semantics, and
 [data provenance](data/README.md) before selecting images or annotations.
 Keep source artwork, local runs and credentials out of Git. Historical reports
 preserve prior conditions; they do not authorize fresh paid calls or publication.
+
+## Local service access
+
+Live requests use the supplied application environment. Preserve the explicit
+proxied mode's placeholder, fixed route, TLS/CA and request checks; rejected
+access must not fall back to cached configuration or another credential source.
+Image/prompt transmission still needs its existing authorization.
