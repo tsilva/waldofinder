@@ -52,7 +52,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/production-ci-check.yml@main
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@a160737d516e003eb882635058702e6ee89abce1
 
   sync:
     name: Sync allowlisted Infisical production keys
@@ -72,7 +72,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-ga4-runtime-sync.yml@main
+    uses: tsilva/.github/.github/workflows/production-ga4-runtime-sync.yml@a160737d516e003eb882635058702e6ee89abce1
     secrets:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
