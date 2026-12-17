@@ -13,8 +13,8 @@
   `production-delivery.yml` caller. The reader also pins the exact reviewed
   shared job revision in `job_workflow_ref`. The subject pins GitHub’s immutable
   owner and repository IDs. Tokens expire after 900 seconds.
-- GitHub `Production` allows deployments from `main`. Its `VERCEL_TOKEN` must
-  be scoped to this Vercel project; never copy a general CLI login into Actions.
+- GitHub `Production` allows deployments from `main`. The pinned broker reads
+  `VERCEL_TOKEN` from Infisical project `waldofinder-vercel-broker` (`prod`, root) via OIDC.
 
 Automatic delivery accepts only successful main-push CI from this repository,
 for the same SHA as the delivery run and the current head of `main`. The CI
@@ -94,8 +94,7 @@ bodies and secret values are suppressed from logs.
 The copied workflow expects an existing `ci.yml` workflow named `CI`. Its
 completed main-push event starts delivery only after success for the exact
 current main commit; no runner waits for CI. Before enabling delivery,
-configure the repository's GitHub Production environment and project-scoped
-`VERCEL_TOKEN`, authorize its exact repository/main/workflow claims in the
+configure the GitHub Production environment and the isolated Infisical binding, authorize its exact repository/main/workflow claims in the
 Infisical OIDC reader, and assign only the required source access. Keep the
 repository's committed-secret scanning checks enabled. Disable automatic
 Vercel Git deployments only once the ordered delivery replacement is verified,
