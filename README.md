@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/tsilva/waldofinder/main/logo.png" alt="waldofinder — a striped figure framed within a crowd" width="320">
+  <img src="logo.png" alt="waldofinder — a striped figure framed within a crowd" width="320">
   <br />
   <!-- repo-tagline:start -->
   <strong>🔎 Compare vision models searching for Waldo 🧩</strong>
