@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: >-
+    dependency-review-${{ github.event_name }}-${{ github.event_name == 'pull_request' &&
+    github.run_attempt == 1 && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
+
 jobs:
   dependency-review:
-    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@0754b41e54f0b6cf7682de46e7d4d50ca3abe6c0
+    uses: tsilva/.github/.github/workflows/locked-dependency-review.yml@3b2ee9c0021fe0c947d4c78bfaf6ab15bfd7ddaf
