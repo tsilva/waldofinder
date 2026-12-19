@@ -1,6 +1,6 @@
 # Waldofinder production
 
-- Domain: `waldofinder.tsilva.eu`; Cloudflare DNS-only CNAME
+- Domain: `waldofinder.tsilva.eu`; Cloudflare proxied CNAME
   `b3701aa7a29b126e.vercel-dns-017.com` (Auto TTL).
 - Vercel project: `waldofinder`, `prj_9JcFTUe60qgFgxkAazfm01UcpXnA` in
   `team_eE2Iv7IMqPOx8ZVN2xNfR2f0`.
@@ -146,3 +146,14 @@ The shared delivery workflow syncs `PUBLIC_GA_MEASUREMENT_ID` from the
 Production vault root as Vercel Config. On `waldofinder.tsilva.eu`, visitors
 can opt in to Google Analytics when the value is configured. GA4 loads after
 opt-in and reports a page view for the site root.
+
+## Protected delivery through Cloudflare
+
+Keep Vercel Authentication enabled on `waldofinder.tsilva.eu`.
+The repository is public, but the deployed app requires Vercel sign-in.
+Set both `Cloudflare-CDN-Cache-Control` and `CDN-Cache-Control` to
+`no-store` on every path in `vercel.json`, including static files.
+
+After deployment or rollback, request `/` and a bundled asset twice without
+cookies or redirect following. Both must redirect to Vercel SSO with
+`Cache-Control: no-store`. Reject a cache hit, a challenge or public content.
