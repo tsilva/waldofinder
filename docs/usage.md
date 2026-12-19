@@ -123,10 +123,10 @@ session-token bootstrap;
 search, upload validation, model access and browser-local history are unchanged.
 The hosted page reads public bootstrap metadata and browser-local history in
 parallel, then applies the existing saved-run selection and image restoration.
-Public build files use a 24-hour Vercel CDN cache while browsers revalidate on
-reuse. New deployments get a fresh cache namespace. API responses retain their
-existing `no-store` policy; missing files and method errors are not cached by
-this policy. See [Vercel CDN caching](https://vercel.com/docs/caching/cdn-cache).
+The protected homepage and `/index.html` return `private, no-store` so each
+visit gets the current release’s R2 links. Other deployment-built files on
+Vercel retain their 24-hour CDN policy with browser revalidation. API
+responses retain `no-store`. Missing files and method errors are excluded. See [Vercel CDN caching](https://vercel.com/docs/caching/cdn-cache).
 
 The hosted sample uses responsive WebP display derivatives, with the original
 JPEG available for large or high-density screens. The preload and scene use

@@ -153,6 +153,23 @@ def test_preview_bbox_and_image_validation():
         hosted.preview(configuration() | {"image_size": [999999999, 1]})
 
 
+def test_protected_html_ignores_stale_validators_and_keeps_static_policy(tmp_path):
+    from waldofinder.gateway import create_app
+
+    (tmp_path / "index.html").write_text("<h1>Current</h1>")
+    (tmp_path / "style.css").write_text("body {}")
+    with create_app(public_root=tmp_path).test_client() as client:
+        for path in ("/", "/index.html"):
+            response = client.get(path, headers={"If-None-Match": "*"})
+            assert response.status_code == 200
+            assert b"Current" in response.data
+            assert response.headers["Cache-Control"] == "private, no-store"
+            assert "Vercel-CDN-Cache-Control" not in response.headers
+        style = client.get("/style.css")
+        assert style.headers["Cache-Control"] == "public, max-age=0, must-revalidate"
+        assert style.headers["Vercel-CDN-Cache-Control"] == "max-age=86400"
+
+
 def test_flask_gateway_streams_and_serves_static(tmp_path):
     from http.server import BaseHTTPRequestHandler
 
@@ -182,8 +199,8 @@ def test_flask_gateway_streams_and_serves_static(tmp_path):
     with app.test_client() as client:
         index = client.get("/")
         assert b"Waldo" in index.data
-        assert index.headers["Cache-Control"] == "public, max-age=0, must-revalidate"
-        assert index.headers["Vercel-CDN-Cache-Control"] == "max-age=86400"
+        assert index.headers["Cache-Control"] == "private, no-store"
+        assert "Vercel-CDN-Cache-Control" not in index.headers
         assert "Set-Cookie" not in index.headers
         response = client.get("/api/stream", buffered=False)
         assert list(response.response) == [b'{"first":true}\n', b'{"last":true}\n']
