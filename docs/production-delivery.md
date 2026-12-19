@@ -164,6 +164,10 @@ Keep Vercel Authentication enabled on all deployments. The shared release
 workflow publishes the following files to `assets-waldofinder.tsilva.eu`
 using immutable release URLs. Browser modules and styles are public.
 Keep reference material, bootstrap data and user images off this CDN.
+The broker rewrites script, module preload and stylesheet links in
+`src/waldofinder/static/index.html` after instrumentation and before Flask
+packages the page. Keep those links in the template so the bootstrap step
+preserves the release URLs.
 
 Require matching asset hashes, CORS and cache headers before promotion.
 After deployment or rollback, verify signed-in rendering and CDN cache hits.

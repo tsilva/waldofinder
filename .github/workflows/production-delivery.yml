@@ -72,7 +72,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@3d8f5251ebf28b17ece9c95f79af050ef7961c58
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@1ed111818b89c73d9d8b38d06fe914e1318687b0
     with:
       operation: sync
 
@@ -93,7 +93,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/broker-sentry.yml@3d8f5251ebf28b17ece9c95f79af050ef7961c58
+    uses: tsilva/.github/.github/workflows/broker-sentry.yml@1ed111818b89c73d9d8b38d06fe914e1318687b0
     with:
       project_id: prj_9JcFTUe60qgFgxkAazfm01UcpXnA
       project_name: waldofinder
