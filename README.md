@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/tsilva/waldofinder/main/logo.png" alt="waldofinder — a striped figure framed within a crowd" width="320">
+  <img src="logo.png" alt="waldofinder — a striped figure framed within a crowd" width="320">
   <br />
   <!-- repo-tagline:start -->
   <strong>🔎 Compare vision models searching for Waldo 🧩</strong>
@@ -8,7 +8,9 @@
 
 <p align="center">
   <a href="https://github.com/tsilva/waldofinder/actions/workflows/ci.yml"><img src="https://github.com/tsilva/waldofinder/actions/workflows/ci.yml/badge.svg?branch=main" alt="Tests"></a>
+  <a href="https://github.com/tsilva/waldofinder/actions/workflows/production-delivery.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tsilva/waldofinder/production-delivery.yml?branch=main&amp;label=Deploy" alt="Production delivery workflow status on main" /></a>
   <a href="https://github.com/tsilva/waldofinder/blob/main/pyproject.toml"><img src="https://img.shields.io/badge/Python-3.11%2B-blue" alt="Python 3.11 or newer"></a>
+  <a href="https://github.com/tsilva/waldofinder/blob/main/LICENSE"><img src="https://img.shields.io/badge/Code-MIT-blue" alt="MIT license for project code" /></a>
 </p>
 
 Waldofinder compares how vision-language models search for Waldo in the same

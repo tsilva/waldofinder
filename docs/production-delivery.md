@@ -1,20 +1,20 @@
 # Waldofinder production
 
-- Domain: `waldofinder.tsilva.eu`; Cloudflare DNS-only CNAME
+- Domain: `waldofinder.tsilva.eu`; Cloudflare proxied CNAME
   `b3701aa7a29b126e.vercel-dns-017.com` (Auto TTL).
 - Vercel project: `waldofinder`, `prj_9JcFTUe60qgFgxkAazfm01UcpXnA` in
   `team_eE2Iv7IMqPOx8ZVN2xNfR2f0`.
 - Infisical: `waldofinder-production`, project
   `43228ca5-1edf-4c4c-bffe-e4c6194f4334`, `prod`, `/`.
-  The sole runtime key is `OPENROUTER_API_KEY`; it is private, not Config.
-- GitHub reader: `fa2d876f-5fa8-4ea8-8948-3b1a962f0128`, Viewer on only this
-  production vault. OIDC pins repository ID `1427252678`, owner ID `26742`,
-  `refs/heads/main`, the `Production` environment and this repository's exact
-  `production-delivery.yml` caller. The reader also pins the exact reviewed
-  shared job revision in `job_workflow_ref`. The subject pins GitHub’s immutable
-  owner and repository IDs. Tokens expire after 900 seconds.
-- GitHub `Production` allows deployments from `main`. Its `VERCEL_TOKEN` must
-  be scoped to this Vercel project; never copy a general CLI login into Actions.
+  Deliver `OPENROUTER_API_KEY` as a private Secret and `PUBLIC_GA_MEASUREMENT_ID` as public Config.
+- The shared GitHub reader needs Viewer access to this project. Allow the
+  main-branch `production-delivery.yml` caller and exact reviewed
+  `vercel-fleet.yml` revision in the OIDC policy. The trusted job verifies
+  repository ID `1427252678`, owner ID `26742`, the Production environment,
+  caller and pin. Its reader token can access other projects and must stay
+  in the trusted job. Never expose it to build code or artifacts.
+- GitHub `Production` allows deployments from `main`. The pinned broker reads
+  `VERCEL_TOKEN` from Infisical project `waldofinder-vercel-broker` (`prod`, root) via OIDC.
 
 Automatic delivery accepts only successful main-push CI from this repository,
 for the same SHA as the delivery run and the current head of `main`. The CI
@@ -25,16 +25,12 @@ available, but fail immediately if the latest exact-commit CI is not already
 successful. CI artifacts and caches are not imported into the trusted sync job.
 
 CI runs Python 3.11/3.14 tests and Ruff. Committed-secret scanning gates delivery.
-The shared `production-ci-check.yml@main` verifies the exact CI commit before invoking
+The shared `production-ci-check.yml` verifies the exact CI commit before invoking
 the pinned shared sync job. That job checks out only its reviewed shared
-implementation, reads Waldofinder's sole allowlisted key and synchronizes it as
-a Vercel Production Secret. The separate shared `production-vercel-prebuilt.yml@main` entry point
-builds that commit, stages the prebuilt deployment, and verifies it before promotion.
-The entry point calls a reviewed, pinned prebuilt workflow.
-Keep Require Separate Values enabled. Automatic Vercel Git deployments are disabled. The `waldofinder-github-production-delivery`
-token is project-only, expires October 24, 2027, and is stored only in GitHub’s
-main-only `Production` environment. No Preview/Development keys are populated here.
-
+implementation and synchronizes the two registered settings. The separate
+`broker-sentry.yml` entry point builds the same commit, stages the prebuilt
+deployment and verifies it before promotion.
+Keep Require Separate Values enabled and automatic Vercel Git deployments disabled.
 The app is public. Uploaded sources and received results stay in the visitor's
 browser history; the active Function temporarily processes the source and sends
 crops to OpenRouter. [Hosted lifecycle and limits](usage.md#hosted-vercel-app)
@@ -94,8 +90,7 @@ bodies and secret values are suppressed from logs.
 The copied workflow expects an existing `ci.yml` workflow named `CI`. Its
 completed main-push event starts delivery only after success for the exact
 current main commit; no runner waits for CI. Before enabling delivery,
-configure the repository's GitHub Production environment and project-scoped
-`VERCEL_TOKEN`, authorize its exact repository/main/workflow claims in the
+configure the GitHub Production environment and the isolated Infisical binding, authorize its exact repository/main/workflow claims in the
 Infisical OIDC reader, and assign only the required source access. Keep the
 repository's committed-secret scanning checks enabled. Disable automatic
 Vercel Git deployments only once the ordered delivery replacement is verified,
@@ -147,3 +142,30 @@ The shared delivery workflow syncs `PUBLIC_GA_MEASUREMENT_ID` from the
 Production vault root as Vercel Config. On `waldofinder.tsilva.eu`, visitors
 can opt in to Google Analytics when the value is configured. GA4 loads after
 opt-in and reports a page view for the site root.
+
+## Protected delivery through Cloudflare
+
+Keep Vercel Authentication enabled on `waldofinder.tsilva.eu`.
+The repository is public, but the deployed app requires Vercel sign-in.
+Set both `Cloudflare-CDN-Cache-Control` and `CDN-Cache-Control` to
+`no-store` on every path in `vercel.json`, including static files.
+
+After deployment or rollback, request `/` and a same-origin path twice without
+cookies or redirect following. Both must redirect to Vercel SSO with
+`Cache-Control: no-store`. Reject a cache hit, a challenge or public content.
+
+## Public assets behind a protected application
+
+Keep Vercel Authentication enabled on all deployments. The shared release
+workflow publishes the following files to `assets-waldofinder.tsilva.eu`
+using immutable release URLs. Browser modules and styles are public.
+Keep reference material, bootstrap data and user images off this CDN.
+The broker rewrites script, module preload and stylesheet links in
+`src/waldofinder/static/index.html` after instrumentation and before Flask
+packages the page. Keep those links in the template so the bootstrap step
+preserves the release URLs.
+
+Require matching asset hashes, CORS and cache headers before promotion.
+After deployment or rollback, verify signed-in rendering and CDN cache hits.
+Signed-out visits to the app must still redirect to Vercel SSO with
+`no-store` and no shared cache hit. Retain prior assets for rollback.

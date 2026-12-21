@@ -8,6 +8,8 @@ import pytest
 from PIL import Image
 
 from waldofinder.provider import (
+    DECISION_MODEL,
+    DECISION_PROMPT_VERSION,
     LOCALIZATION_PROMPT,
     LOCALIZATION_SCHEMA,
     LOCALIZATION_VERSION,
@@ -17,8 +19,194 @@ from waldofinder.provider import (
     OpenRouter,
     ProviderError,
     parse_answer,
+    public_models,
 )
 from waldofinder.reference import VisualReference, load_reference
+
+
+def decision_response(**answer):
+    return {
+        "id": "gen-decision",
+        "model": DECISION_MODEL,
+        "provider": "Google AI Studio",
+        "usage": {"input_tokens": 200, "output_tokens": 0, "cost": 0.00002},
+        "answers": {
+            "waldo": {
+                "type": "choice",
+                "choice": "present",
+                "confidence": 0.8,
+                "probabilities": {"present": 0.9, "absent": 0.02, "uncertain": 0.08},
+                **answer,
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize("structured", [True, False])
+@pytest.mark.parametrize("decision", ["present", "absent", "uncertain"])
+def test_decisions_payload_and_typed_answer(structured, decision):
+    def handler(request):
+        assert request.url.path == "/api/alpha/decisions"
+        assert request.headers["Connection"] == "close"
+        body = json.loads(request.content)
+        assert set(body) == {"model", "state", "questions", "provider"}
+        assert body["provider"] == {"allow_fallbacks": False, "require_parameters": True}
+        state = body["state"]
+        assert state[0] == REFERENCE_LABEL and state[-2] == SEARCH_LABEL
+        assert "Wenda, NOT Waldo" in state[2] and "Odlaw, NOT Waldo" in state[4]
+        images = [p for p in state if isinstance(p, dict)]
+        assert len(images) == 4
+        assert all(p["image_url"]["url"].startswith("data:image/webp;base64,") for p in images)
+        assert [p["image_url"]["detail"] for p in images] == ["auto", "auto", "auto", "high"]
+        crop = base64.b64decode(images[-1]["image_url"]["url"].split(",")[1])
+        assert Image.open(BytesIO(crop)).size == (41, 29)
+        question = body["questions"]["waldo"]
+        assert question["type"] == "choice"
+        assert set(question["criteria"]) == {"present", "absent", "uncertain"}
+        assert "partially occluded" in question["instructions"]
+        assert "Return only a JSON" not in question["instructions"]
+        return httpx.Response(200, json=decision_response(choice=decision))
+
+    client = make_client(handler, structured=structured)
+    try:
+        answer = client.classify(DECISION_MODEL, Image.new("RGB", (41, 29)))
+        assert answer["decision"] == decision and answer["confidence"] == 0.8
+        assert answer["probabilities"]["present"] == 0.9
+        assert answer["usage"]["cost"] == 0.00002
+        assert answer["generation_id"] == "gen-decision"
+        assert answer["returned_model"] == DECISION_MODEL
+        assert answer["provider"] == "Google AI Studio"
+        assert "does not return" in answer["reason"]
+        settings = answer["request_settings"]
+        assert settings["api"] == "decisions" and settings["image_detail"] == "high"
+        assert settings["prompt_version"] == DECISION_PROMPT_VERSION
+        assert not {"max_tokens", "temperature", "reasoning"}.intersection(settings)
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"type": "noul"},
+        {"choice": "yes"},
+        {"confidence": True},
+        {"confidence": float("nan")},
+        {"confidence": 1.1},
+        {"probabilities": {"present": 1}},
+        {"probabilities": {"present": 0.9, "absent": 0.9, "uncertain": 0}},
+    ],
+)
+def test_invalid_decisions_retain_usage_and_generation(change):
+    client = make_client(
+        lambda _: httpx.Response(200, text=json.dumps(decision_response(**change)))
+    )
+    try:
+        with pytest.raises(ProviderError) as caught:
+            client.classify(DECISION_MODEL, Image.new("RGB", (4, 4)))
+        assert caught.value.generation_id == "gen-decision"
+        assert caught.value.usage["cost"] == 0.00002
+    finally:
+        client.close()
+
+
+def test_decision_search_saves_exact_compact_wire_images_and_dimensions(tmp_path):
+    from waldofinder.search import search
+
+    wire = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        wire.extend(
+            base64.b64decode(part["image_url"]["url"].split(",", 1)[1])
+            for part in body["state"]
+            if isinstance(part, dict)
+        )
+        return httpx.Response(200, json=decision_response())
+
+    client = make_client(handler)
+    reference = tmp_path / "source-reference.png"
+    Image.new("RGB", (2000, 1000), "red").save(reference)
+    client.reference = load_reference(reference)
+    client.reference_data_url = client.reference.data_url
+    config = dict(
+        strategy="grid",
+        tiles=1,
+        columns=None,
+        overlap=0,
+        concurrency=1,
+        max_requests=1,
+        threshold=0.7,
+        all_candidates=True,
+        explore_negatives=False,
+    )
+    output = tmp_path / "model-00"
+    try:
+        result = search(
+            Image.new("RGB", (2000, 1000), "blue"), DECISION_MODEL, client, config, output
+        )
+        row = result["observations"][0]
+        assert row["status"] == "ok" and row["crop_box"] == (0, 0, 2000, 1000)
+        assert Image.open(BytesIO(wire[0])).size == (512, 256)
+        assert Image.open(BytesIO(wire[-1])).size == (1024, 512)
+        assert (output / row["crop"]).suffix == ".webp"
+        files = ["reference.webp", "wenda-reference.webp", "odlaw-reference.webp", row["crop"]]
+        assert [(output / name).read_bytes() for name in files] == wire
+        settings = row["request_settings"]
+        assert settings["search_image_size"] == [1024, 512]
+        assert settings["search_image_sha256"] == hashlib.sha256(wire[-1]).hexdigest()
+        assert settings["reference_sha256"] == hashlib.sha256(wire[0]).hexdigest()
+        assert settings["search_image_encoding"]["format"] == "WEBP"
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize("localization,effort", [(True, "low"), (False, "high")])
+def test_unsupported_decision_controls_never_send(localization, effort):
+    def handler(_):
+        pytest.fail("Unsupported settings must fail before inference")
+
+    client = make_client(handler)
+    client.localization, client.reasoning_effort = localization, effort
+    try:
+        with pytest.raises(ProviderError):
+            client.classify(DECISION_MODEL, Image.new("RGB", (4, 4)))
+    finally:
+        client.close()
+
+
+def test_catalog_fetches_decisions_separately_and_keeps_existing_filters(monkeypatch):
+    from datetime import UTC, datetime
+
+    created = int(datetime(2026, 11, 11, tzinfo=UTC).timestamp())
+    text = {
+        "id": "example/vision",
+        "created": created,
+        "architecture": {"input_modalities": ["image"], "output_modalities": ["text"]},
+    }
+    decision = {
+        **text,
+        "id": DECISION_MODEL,
+        "architecture": {"input_modalities": ["image"], "output_modalities": ["decisions"]},
+    }
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        if request.url.params.get("output_modalities") == "decisions":
+            assert request.url.params["input_modalities"] == "image"
+            rows = [decision, {**decision, "id": "other/unsupported-decisions"}]
+        else:
+            rows = [text, {**text, "id": "openrouter/free"}]
+        return httpx.Response(200, json={"data": rows})
+
+    factory = httpx.Client
+    monkeypatch.setattr(
+        "waldofinder.provider.httpx.Client",
+        lambda **kwargs: factory(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    assert set(public_models()) == {text["id"], DECISION_MODEL}
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize(
@@ -248,6 +436,24 @@ def test_provider_does_not_echo_error_body():
         client.classify("test", Image.new("RGB", (4, 4)))
     assert "sensitive" not in str(error.value) and "401" in str(error.value)
     client.close()
+
+
+@pytest.mark.parametrize(
+    "decision,origin",
+    [("error", "Agent Vault"), ("blocked", "Agent Vault"), ("brokered", "OpenRouter")],
+)
+def test_http_errors_distinguish_proxy_failures_from_upstream_failures(decision, origin):
+    client = make_client(
+        lambda _: httpx.Response(
+            502, headers={"X-Agent-Vault-Decision": decision}, text="private-provider-details"
+        )
+    )
+    try:
+        with pytest.raises(ProviderError) as caught:
+            client.classify(DECISION_MODEL, Image.new("RGB", (4, 4)))
+        assert str(caught.value) == f"{origin} HTTP 502; response body suppressed."
+    finally:
+        client.close()
 
 
 def test_invalid_completion_retains_usage():

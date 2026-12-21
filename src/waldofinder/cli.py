@@ -29,6 +29,8 @@ from .provider import (
     prompt_for_strategy,
     public_models,
     supports_effort,
+    supports_strategy,
+    supports_structured,
 )
 from .reference import DEFAULT_REFERENCE, distractor_manifest
 from .report import write_report
@@ -167,9 +169,7 @@ def execute(args):
         return serve(args)
     if args.command == "models":
         for name, model in sorted(public_models().items()):
-            print(
-                f"{name}\tstructured={'structured_outputs' in model.get('supported_parameters', [])}"
-            )
+            print(f"{name}\tstructured={supports_structured(model)}")
         return 0
     validate(args)
     # Read input bytes once, binding the hash to exactly the image that was tested.
@@ -207,13 +207,16 @@ def execute(args):
         models = public_models()
         for model in args.model:
             if model not in models:
-                raise ValueError(f"Not a current image-input, text-output model: {model}")
+                raise ValueError(f"Not a supported current image-input model: {model}")
+            if not supports_strategy(model, args.strategy):
+                raise ValueError(
+                    "Gemini Decision 1 supports grid and binary searches, not bounding boxes."
+                )
             if args.reasoning_effort != "low" and not supports_effort(
                 models[model], args.reasoning_effort
             ):
                 raise ValueError(f"Model does not support requested reasoning effort: {model}")
-            params = models[model].get("supported_parameters", [])
-            if args.structured and "structured_outputs" not in params:
+            if args.structured and not supports_structured(models[model]):
                 raise ValueError(f"Model does not advertise structured outputs: {model}")
         args.model_capabilities = models
         provider = OpenRouter(args)

@@ -52,7 +52,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/production-ci-check.yml@main
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@a160737d516e003eb882635058702e6ee89abce1
 
   sync:
     name: Sync allowlisted Infisical production keys
@@ -72,9 +72,9 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-ga4-runtime-sync.yml@main
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    uses: tsilva/.github/.github/workflows/vercel-fleet.yml@0f34af90c8e55422defa7b4a6b8b21e03bd9e914
+    with:
+      operation: sync
 
   publish:
     needs: sync
@@ -93,7 +93,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/production-sentry-fleet-prebuilt.yml@d1b7e580319cf6024116468bb5f06d55157cf773
+    uses: tsilva/.github/.github/workflows/broker-sentry.yml@0f34af90c8e55422defa7b4a6b8b21e03bd9e914
     with:
       project_id: prj_9JcFTUe60qgFgxkAazfm01UcpXnA
       project_name: waldofinder
@@ -101,5 +101,3 @@ jobs:
       public_environment: '["PUBLIC_SENTRY_DSN","PUBLIC_GA_MEASUREMENT_ID"]'
       browser_sources: '["src/waldofinder/static/app.js","src/waldofinder/static/hosted.js"]'
       promote: ${{ !inputs.stage_prebuilt }}
-    secrets:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

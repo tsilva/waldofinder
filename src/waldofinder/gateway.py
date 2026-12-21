@@ -82,10 +82,12 @@ def create_app(handler_type=HostedHandler, public_root=None):
         )
 
     def public_file(path):
-        response = send_from_directory(public_root, path)
-        if response.status_code == 200:
-            # This directory contains only deployment-built, user-independent files.
-            # Browsers revalidate; Vercel caches per deployment and clears on release.
+        # Always send the current document, even to a client revalidating an old build.
+        document = path.lower().endswith(".html")
+        response = send_from_directory(public_root, path, conditional=not document)
+        if document:
+            response.headers["Cache-Control"] = "private, no-store"
+        elif response.status_code == 200:
             response.headers["Cache-Control"] = "public, max-age=0, must-revalidate"
             response.headers["Vercel-CDN-Cache-Control"] = "max-age=86400"
         return response

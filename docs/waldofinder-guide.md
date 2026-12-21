@@ -47,8 +47,7 @@ See [test-image provenance](../data/README.md).
 
 For live searches, supply `OPENROUTER_API_KEY` in the application environment.
 No secret-manager installation or cached login is required.
-Credentials stay on the Python server. Live searches send images to OpenRouter
-and the selected provider and incur API charges.
+Live searches send images to OpenRouter and the selected provider and incur API charges.
 
 ## Compare and review
 

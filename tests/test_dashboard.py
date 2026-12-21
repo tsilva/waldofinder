@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 
 from waldofinder.dashboard import TERMINAL, Dashboard, DashboardError, validate_config
-from waldofinder.provider import model_is_2026
+from waldofinder.provider import DECISION_MODEL, model_is_2026
 from waldofinder.search import search
 from waldofinder.web import Server
 
@@ -55,7 +55,7 @@ def app(tmp_path):
         runs_dir=tmp_path / "runs",
         image=image,
         reference=reference,
-        auth="agent-vault",
+        auth="environment",
         distractor_references={"wenda": reference, "odlaw": reference},
     )
     return Dashboard(args, provider_factory=Provider, model_loader=lambda: CATALOG)
@@ -107,6 +107,43 @@ def test_only_2026_pinned_text_output_vision_models():
         row
         | {"architecture": {"input_modalities": ["image"], "output_modalities": ["text", "image"]}}
     )
+
+
+def decision_catalog():
+    return CATALOG | {
+        DECISION_MODEL: CATALOG[MODEL]
+        | {
+            "id": DECISION_MODEL,
+            "name": "Google: Gemini Decision 1",
+            "supported_parameters": [],
+            "architecture": {"input_modalities": ["image"], "output_modalities": ["decisions"]},
+        }
+    }
+
+
+@pytest.mark.parametrize("strategy", ["grid", "binary"])
+def test_decision_model_is_available_for_mixed_structured_searches(app, strategy):
+    app.model_loader = decision_catalog
+    model = next(m for m in app.models() if m["id"] == DECISION_MODEL)
+    assert model["structured"] and model["reasoning_efforts"] == []
+    assert model["strategies"] == ["grid", "binary"]
+    session = app.get(
+        app.start(
+            payload(strategy=strategy, structured=True) | {"models": [MODEL, DECISION_MODEL]}
+        )["id"]
+    )
+    state = finished(session)
+    assert state["status"] == "completed"
+    assert len(state["models"]) == 2
+    assert all(m["regions"] for m in state["models"])
+
+
+@pytest.mark.parametrize("settings", [{"strategy": "bbox"}, {"reasoning_effort": "high"}])
+def test_decision_unsupported_settings_rejected_before_creating_run(app, settings):
+    app.model_loader = decision_catalog
+    with pytest.raises(DashboardError, match="supports grid|reasoning effort"):
+        app.start(payload(**settings) | {"models": [DECISION_MODEL]})
+    assert not app.sessions
 
 
 def test_run_events_and_separate_durable_review(app):

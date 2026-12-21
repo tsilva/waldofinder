@@ -74,7 +74,6 @@ def write_bootstrap(display=None):
     inline = serialized.replace("<", "\\u003c")
     additions = (
         f"  {marker}\n"
-        '  <link rel="modulepreload" href="/hosted.js">\n'
         f'  <script type="application/json" id="waldofinder-bootstrap">{inline}</script>\n'
     )
     if display is not None:
