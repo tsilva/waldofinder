@@ -52,7 +52,7 @@ jobs:
     permissions:
       contents: read
       actions: read
-    uses: tsilva/.github/.github/workflows/production-ci-check.yml@a160737d516e003eb882635058702e6ee89abce1
+    uses: tsilva/.github/.github/workflows/production-ci-check.yml@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
 
   sync:
     name: Sync allowlisted Infisical production keys
