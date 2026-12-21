@@ -1,12 +1,15 @@
 {
   "repository": "tsilva/waldofinder",
   "githubRepositoryId": 1427252678,
-  "identityId": "fa2d876f-5fa8-4ea8-8948-3b1a962f0128",
+  "identityId": "672c01c3-c025-40f9-b89b-5abcc03e8261",
   "infisicalProjectId": "43228ca5-1edf-4c4c-bffe-e4c6194f4334",
   "secretNames": [
-    "OPENROUTER_API_KEY"
+    "OPENROUTER_API_KEY",
+    "PUBLIC_GA_MEASUREMENT_ID"
   ],
-  "configNames": [],
+  "configNames": [
+    "PUBLIC_GA_MEASUREMENT_ID"
+  ],
   "destination": "vercel",
   "vercelProjectId": "prj_9JcFTUe60qgFgxkAazfm01UcpXnA",
   "vercelProjectName": "waldofinder",
