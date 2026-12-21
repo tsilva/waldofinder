@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - uses: tsilva/.github/.github/actions/setup-python-uv@aa93a1f3e7d45cc53bdbe13d0c818c5f379c0306
+      - uses: tsilva/.github/.github/actions/setup-python-uv@0fe5660cbfb9aa3b9f701ea30fbdc08b6e043416
         with:
           python-version: ${{ matrix.python }}
           uv-version: "0.11.13"
