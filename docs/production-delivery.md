@@ -6,13 +6,13 @@
   `team_eE2Iv7IMqPOx8ZVN2xNfR2f0`.
 - Infisical: `waldofinder-production`, project
   `43228ca5-1edf-4c4c-bffe-e4c6194f4334`, `prod`, `/`.
-  The sole runtime key is `OPENROUTER_API_KEY`; it is private, not Config.
-- GitHub reader: `fa2d876f-5fa8-4ea8-8948-3b1a962f0128`, Viewer on only this
-  production vault. OIDC pins repository ID `1427252678`, owner ID `26742`,
-  `refs/heads/main`, the `Production` environment and this repository's exact
-  `production-delivery.yml` caller. The reader also pins the exact reviewed
-  shared job revision in `job_workflow_ref`. The subject pins GitHub’s immutable
-  owner and repository IDs. Tokens expire after 900 seconds.
+  Deliver `OPENROUTER_API_KEY` as a private Secret and `PUBLIC_GA_MEASUREMENT_ID` as public Config.
+- The shared GitHub reader needs Viewer access to this project. Allow the
+  main-branch `production-delivery.yml` caller and exact reviewed
+  `vercel-fleet.yml` revision in the OIDC policy. The trusted job verifies
+  repository ID `1427252678`, owner ID `26742`, the Production environment,
+  caller and pin. Its reader token can access other projects and must stay
+  in the trusted job. Never expose it to build code or artifacts.
 - GitHub `Production` allows deployments from `main`. The pinned broker reads
   `VERCEL_TOKEN` from Infisical project `waldofinder-vercel-broker` (`prod`, root) via OIDC.
 
@@ -27,14 +27,10 @@ successful. CI artifacts and caches are not imported into the trusted sync job.
 CI runs Python 3.11/3.14 tests and Ruff. Committed-secret scanning gates delivery.
 The shared `production-ci-check.yml` verifies the exact CI commit before invoking
 the pinned shared sync job. That job checks out only its reviewed shared
-implementation, reads Waldofinder's sole allowlisted key and synchronizes it as
-a Vercel Production Secret. The separate shared `production-sentry-fleet-prebuilt.yml` entry point
-builds that commit, stages the prebuilt deployment, and verifies it before promotion.
-The entry point calls a reviewed, pinned prebuilt workflow.
-Keep Require Separate Values enabled. Automatic Vercel Git deployments are disabled. The `waldofinder-github-production-delivery`
-token is project-only, expires October 24, 2027, and is stored only in GitHub’s
-main-only `Production` environment. No Preview/Development keys are populated here.
-
+implementation and synchronizes the two registered settings. The separate
+`broker-sentry.yml` entry point builds the same commit, stages the prebuilt
+deployment and verifies it before promotion.
+Keep Require Separate Values enabled and automatic Vercel Git deployments disabled.
 The app is public. Uploaded sources and received results stay in the visitor's
 browser history; the active Function temporarily processes the source and sends
 crops to OpenRouter. [Hosted lifecycle and limits](usage.md#hosted-vercel-app)
