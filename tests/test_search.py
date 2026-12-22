@@ -1,9 +1,9 @@
 import threading
 
 import pytest
-from PIL import Image
 
 from waldofinder.provider import ProviderError
+from waldofinder.raster import Raster
 from waldofinder.report import write_report
 from waldofinder.search import search, search_models
 
@@ -20,7 +20,7 @@ def test_report_counts_chat_and_decisions_usage_without_changing_observations(tm
         def classify(self, model, image):
             return super().classify(model, image) | {"usage": usage}
 
-    image = Image.new("RGB", (80, 60))
+    image = Raster.blank((80, 60))
     row = search(image, "test", TokenProvider("absent"), CONFIG, tmp_path / "model-00")
     write_report(image, {"config": CONFIG, "models": [row]}, tmp_path)
     assert row["requests"] == 2
@@ -40,18 +40,16 @@ def test_direct_boxes_query_full_image_once_per_model_in_parallel(tmp_path):
             return super().classify(model, image) | {"bbox": [100, 200, 300, 400]}
 
     config = CONFIG | {"strategy": "bbox", "tiles": 256, "max_requests": 1}
-    rows = search_models(Image.new("RGB", (320, 180)), ["a", "b"], Localizer(), config, tmp_path)
+    rows = search_models(Raster.blank((320, 180)), ["a", "b"], Localizer(), config, tmp_path)
     assert [r["requests"] for r in rows] == [1, 1]
     for index, row in enumerate(rows):
         assert row["candidates"] == ["root"]
         observation = row["observations"][0]
         assert observation["crop_box"] == (0, 0, 320, 180)
         assert observation["bbox_pixels"] == [32, 36, 96, 72]
-        assert Image.open(tmp_path / f"model-{index:02d}" / observation["crop"]).size == (320, 180)
-    write_report(
-        Image.new("RGB", (320, 180), "white"), {"config": config, "models": rows}, tmp_path
-    )
-    annotated = Image.open(tmp_path / "model-00/annotated.png")
+        assert Raster.open(tmp_path / f"model-{index:02d}" / observation["crop"]).size == (320, 180)
+    write_report(Raster.blank((320, 180), "white"), {"config": config, "models": rows}, tmp_path)
+    annotated = Raster.open(tmp_path / "model-00/annotated.png")
     assert annotated.getpixel((32, 36)) != (255, 255, 255)
     assert annotated.getpixel((0, 0)) == (255, 255, 255)
 
@@ -62,7 +60,7 @@ def test_direct_box_failures_are_errors_not_silently_clamped_locations(tmp_path)
             return super().classify(model, image) | {"bbox": [0, 0, 1500, 1000]}
 
     row = search(
-        Image.new("RGB", (80, 60)),
+        Raster.blank((80, 60)),
         "test",
         InvalidLocalizer(),
         CONFIG | {"strategy": "bbox"},
@@ -77,13 +75,13 @@ def test_direct_absence_does_not_invent_or_draw_a_box(tmp_path):
         def classify(self, model, image):
             return super().classify(model, image) | {"bbox": None}
 
-    image = Image.new("RGB", (80, 60), "white")
+    image = Raster.blank((80, 60), "white")
     config = CONFIG | {"strategy": "bbox"}
     row = search(image, "test", AbsentLocalizer("absent"), config, tmp_path / "model-00")
     assert row["requests"] == 1 and row["errors"] == 0 and not row["candidates"]
     assert row["observations"][0]["bbox_pixels"] is None
     write_report(image, {"config": config, "models": [row]}, tmp_path)
-    assert Image.open(tmp_path / "model-00/annotated.png").tobytes() == image.tobytes()
+    assert Raster.open(tmp_path / "model-00/annotated.png").tobytes() == image.tobytes()
 
 
 CONFIG = dict(
@@ -121,7 +119,7 @@ class Fake:
 
 
 def test_false_negatives_pruned_or_explored(tmp_path):
-    image = Image.new("RGB", (80, 60))
+    image = Raster.blank((80, 60))
     negative = search(image, "test", Fake("absent"), CONFIG, tmp_path / "prune")
     assert negative["requests"] == 2 and len(negative["pruned"]) == 2
     explored = search(
@@ -131,7 +129,7 @@ def test_false_negatives_pruned_or_explored(tmp_path):
 
 
 def test_positive_refines_and_stops_with_untested_regions(tmp_path):
-    result = search(Image.new("RGB", (80, 60)), "test", Fake(), CONFIG, tmp_path)
+    result = search(Raster.blank((80, 60)), "test", Fake(), CONFIG, tmp_path)
     assert result["stop_reason"] == "candidate_found"
     assert 3 <= result["requests"] < 14
     assert all(
@@ -145,7 +143,7 @@ def test_positive_refines_and_stops_with_untested_regions(tmp_path):
 @pytest.mark.parametrize("cap", [1, 3, 5])
 def test_budget_is_hard_even_when_concurrent(tmp_path, cap):
     result = search(
-        Image.new("RGB", (80, 60)),
+        Raster.blank((80, 60)),
         "test",
         Fake(),
         {**CONFIG, "max_requests": cap, "all_candidates": True},
@@ -156,7 +154,7 @@ def test_budget_is_hard_even_when_concurrent(tmp_path, cap):
 
 
 def test_errors_are_not_negatives_and_still_cost_requests(tmp_path):
-    result = search(Image.new("RGB", (80, 60)), "test", Fake(fail=True), CONFIG, tmp_path)
+    result = search(Raster.blank((80, 60)), "test", Fake(fail=True), CONFIG, tmp_path)
     assert result["requests"] == result["errors"] == 2
     assert not result["candidates"] and not result["pruned"]
     assert all(o["status"] == "error" for o in result["observations"])
@@ -166,14 +164,14 @@ def test_errors_are_not_negatives_and_still_cost_requests(tmp_path):
 def test_uncertainty_and_low_confidence_expand(tmp_path):
     for decision in ["uncertain", "absent", "present"]:
         result = search(
-            Image.new("RGB", (80, 60)), "test", Fake(decision, 0.3), CONFIG, tmp_path / decision
+            Raster.blank((80, 60)), "test", Fake(decision, 0.3), CONFIG, tmp_path / decision
         )
         assert result["requests"] == 14 and not result["candidates"]
 
 
 def test_grid_all_models_receive_all_regions_and_artifacts(tmp_path):
     config = {**CONFIG, "strategy": "grid", "tiles": 7}
-    image = Image.new("RGB", (80, 60))
+    image = Raster.blank((80, 60))
     results = []
     for i, model in enumerate(["a", "b"]):
         folder = tmp_path / f"model-{i:02d}"
@@ -192,15 +190,15 @@ def test_grid_all_models_receive_all_regions_and_artifacts(tmp_path):
 
 def test_missing_cost_is_not_zero_cost(tmp_path):
     (tmp_path / "model-00").mkdir()
-    result = search(Image.new("RGB", (3, 3)), "test", Fake(), CONFIG, tmp_path / "model-00")
+    result = search(Raster.blank((3, 3)), "test", Fake(), CONFIG, tmp_path / "model-00")
     result["observations"][0]["usage"].pop("cost")
-    write_report(Image.new("RGB", (3, 3)), {"models": [result]}, tmp_path)
+    write_report(Raster.blank((3, 3)), {"models": [result]}, tmp_path)
     assert not result["cost_complete"]
 
 
 def test_partial_grid_reports_budget_not_binary_early_stop(tmp_path):
     result = search(
-        Image.new("RGB", (80, 60)),
+        Raster.blank((80, 60)),
         "test",
         Fake(),
         {**CONFIG, "strategy": "grid", "tiles": 7, "max_requests": 3},
@@ -234,7 +232,7 @@ def test_models_share_the_pool_and_global_limit(tmp_path):
                     active -= 1
 
     results = search_models(
-        Image.new("RGB", (80, 60)),
+        Raster.blank((80, 60)),
         ["a", "b"],
         Concurrent(),
         {**CONFIG, "strategy": "grid", "tiles": 7, "max_requests": 3},
@@ -265,7 +263,7 @@ def test_binary_refills_without_waiting_for_slow_sibling(tmp_path):
             return super().classify(model, image)
 
     result = search(
-        Image.new("RGB", (80, 60)), "a", SlowSibling(), {**CONFIG, "all_candidates": True}, tmp_path
+        Raster.blank((80, 60)), "a", SlowSibling(), {**CONFIG, "all_candidates": True}, tmp_path
     )
     assert child_started.is_set()
     assert result["requests"] == 14
@@ -284,7 +282,7 @@ def test_cancel_drains_calls_and_does_not_submit_more(tmp_path):
             return super().classify(model, image)
 
     results = search_models(
-        Image.new("RGB", (80, 60)),
+        Raster.blank((80, 60)),
         ["a", "b"],
         Cancel(),
         {**CONFIG, "strategy": "grid", "tiles": 9},
@@ -300,7 +298,7 @@ def test_out_of_order_model_checkpoint_keeps_correct_artifacts(tmp_path):
     import threading
 
     second_checkpoint = threading.Event()
-    image = Image.new("RGB", (80, 60))
+    image = Raster.blank((80, 60))
     order = []
 
     class OutOfOrder(Fake):

@@ -6,17 +6,17 @@ from io import BytesIO
 
 import httpx
 import pytest
-from PIL import Image
 
 from waldofinder import hosted
 from waldofinder.dashboard import DEFAULTS, Dashboard, DashboardError
+from waldofinder.raster import Raster
 
 MODELS = ["google/gemini-4-argon", "openai/gpt-6.1-sol"]
 
 
 def image_data():
     raw = BytesIO()
-    Image.new("RGB", (600, 400), "white").save(raw, format="PNG")
+    Raster.blank((600, 400), "white").save(raw, format="PNG")
     return "data:image/png;base64," + base64.b64encode(raw.getvalue()).decode()
 
 
@@ -27,7 +27,7 @@ def configuration(strategy="bbox"):
 @pytest.fixture
 def server(tmp_path, monkeypatch):
     for name in ["waldo-reference.jpg", "wenda-reference.png", "odlaw-reference.png"]:
-        Image.new("RGB", (10, 20), "white").save(tmp_path / name)
+        Raster.blank((10, 20), "white").save(tmp_path / name)
     monkeypatch.setattr(hosted, "ASSETS", tmp_path)
     catalog = {
         name: {
@@ -316,14 +316,14 @@ def test_display_derivatives_preserve_original_bytes_and_coordinate_space(tmp_pa
 
     monkeypatch.setattr(build_hosted, "PUBLIC", tmp_path)
     source = tmp_path / "sample.jpg"
-    Image.new("RGB", (3000, 1926), "orange").save(source)
+    Raster.blank((3000, 1926), "orange").save(source)
     original = source.read_bytes()
     display = build_hosted.write_display_images()
     assert source.read_bytes() == original
     candidates = [item.split() for item in display["srcset"].split(", ")]
     assert candidates[-1] == ["/sample.jpg", "3000w"]
     for url, width in candidates[:-1]:
-        image = Image.open(tmp_path / url.lstrip("/"))
+        image = Raster.open(tmp_path / url.lstrip("/"))
         assert image.width == int(width[:-1])
         assert abs(image.height - image.width * 1926 / 3000) <= 1
         assert image.format == "WEBP"

@@ -1,17 +1,17 @@
 import json
 
 import pytest
-from PIL import Image
 
 from waldofinder.cli import execute, parser
 from waldofinder.provider import DECISION_MODEL
+from waldofinder.raster import Raster
 
 
 @pytest.mark.parametrize("options", [["--strategy", "bbox"], ["--reasoning-effort", "high"]])
 def test_cli_rejects_unsupported_decision_controls_before_provider(tmp_path, monkeypatch, options):
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-cli-validation")
     image = tmp_path / "scene.png"
-    Image.new("RGB", (17, 11)).save(image)
+    Raster.blank((17, 11)).save(image)
     monkeypatch.setattr(
         "waldofinder.cli.public_models", lambda: {DECISION_MODEL: {"id": DECISION_MODEL}}
     )
@@ -35,7 +35,7 @@ def test_cli_lists_decisions_as_typed_output(monkeypatch, capsys):
 
 def test_offline_preview_and_refuse_overwrite(tmp_path):
     image = tmp_path / "test.png"
-    Image.new("RGB", (17, 11)).save(image)
+    Raster.blank((17, 11)).save(image)
     output = tmp_path / "preview"
     args = parser().parse_args(["preview", str(image), "--tiles", "7", "--output", str(output)])
     assert execute(args) == 0
@@ -64,7 +64,7 @@ def test_cli_exposes_reasoning_effort():
 
 def test_direct_box_preview_exports_one_full_resolution_image(tmp_path):
     scene = tmp_path / "scene.png"
-    Image.new("RGB", (17, 11), "white").save(scene)
+    Raster.blank((17, 11), "white").save(scene)
     output = tmp_path / "direct-preview"
     args = parser().parse_args(
         ["preview", str(scene), "--strategy", "bbox", "--tiles", "200", "--output", str(output)]
@@ -72,4 +72,4 @@ def test_direct_box_preview_exports_one_full_resolution_image(tmp_path):
     assert execute(args) == 0
     rows = json.loads((output / "regions.json").read_text())
     assert len(rows) == 1 and rows[0]["crop_box"] == [0, 0, 17, 11]
-    assert Image.open(output / "crops/root.jpg").size == (17, 11)
+    assert Raster.open(output / "crops/root.jpg").size == (17, 11)

@@ -10,10 +10,10 @@ from pathlib import Path
 
 import httpx
 import pymupdf
-from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from waldofinder.hosted import bootstrap_payload  # noqa: E402
+from waldofinder.raster import Raster  # noqa: E402
 from waldofinder.reference import PUBLISHER_SHA256, PUBLISHER_SOURCE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -35,11 +35,11 @@ def download(url, expected):
 
 def write_display_images():
     """Presentation derivatives never replace the pinned search/crop source."""
-    source = Image.open(PUBLIC / "sample.jpg").convert("RGB")
+    source = Raster.open(PUBLIC / "sample.jpg")
     variants = []
     for width in (640, 960, 1440, 1920):
         image = source.copy()
-        image.thumbnail((width, source.height), Image.Resampling.LANCZOS)
+        image.thumbnail((width, source.height), "lanczos3")
         output = BytesIO()
         image.save(output, format="WEBP", quality=90, method=6)
         raw = output.getvalue()
@@ -100,7 +100,7 @@ def build():
             page = document[page_index]
             scale = 1500 / max(page.rect.width, page.rect.height)
             pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-            image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples).crop(box)
+            image = Raster.from_rgb((pix.width, pix.height), pix.samples).crop(box)
             image.thumbnail((700, 1121))
             image.save(ASSETS / f"{name}-reference.png")
     (PUBLIC / "sample.jpg").write_bytes(download(SAMPLE_URL, SAMPLE_SHA))

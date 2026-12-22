@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.recenter_search import ask, merge_candidates, questions, recenter_search, window
 from waldofinder.provider import ProviderError
+from waldofinder.raster import Raster
 
 
 def choice(value, confidence=0.9):
@@ -105,7 +105,7 @@ def test_geometry_merges_overlapping_fragments_and_preserves_edge_window_size():
 
 def fake_provider(handler):
     stream = BytesIO()
-    Image.new("RGB", (12, 20), "white").save(stream, format="WEBP")
+    Raster.blank((12, 20), "white").save(stream, format="WEBP")
     raw = stream.getvalue()
     return SimpleNamespace(
         client=httpx.Client(transport=httpx.MockTransport(handler)),
@@ -123,14 +123,14 @@ def test_actual_experimental_payload_uses_four_labeled_images_and_validates_choi
         assert len(images) == 4
         assert [p["image_url"]["detail"] for p in images] == ["auto"] * 3 + ["high"]
         raw = base64.b64decode(images[-1]["image_url"]["url"].split(",")[1])
-        assert Image.open(BytesIO(raw)).size == (100, 80)
+        assert Raster.open(BytesIO(raw)).size == (100, 80)
         response = scan()
         response.update(id="synthetic", model="canonical", usage={"cost": 0.01})
         return httpx.Response(200, json=response)
 
     provider = fake_provider(handler)
     try:
-        row = ask(provider, Image.new("RGB", (100, 80)), "scan")
+        row = ask(provider, Raster.blank((100, 80)), "scan")
         assert row["usage"]["cost"] == 0.01
         assert len(row["request_settings"]["reference_sha256"]) == 3
         assert len(row["request_settings"]["search_image_sha256"]) == len(
@@ -153,7 +153,7 @@ def test_invalid_typed_answers_preserve_usage_and_suppress_body(bad):
     provider = fake_provider(lambda request: httpx.Response(200, json=payload))
     try:
         with pytest.raises(ProviderError) as caught:
-            ask(provider, Image.new("RGB", (100, 80)), "scan")
+            ask(provider, Raster.blank((100, 80)), "scan")
         assert "must never appear" not in str(caught.value)
         assert caught.value.usage == {"cost": 0.01}
     finally:
@@ -168,7 +168,7 @@ def test_gateway_error_is_countable_without_exposing_response_body():
     )
     try:
         with pytest.raises(ProviderError, match="Agent Vault HTTP 502") as caught:
-            ask(provider, Image.new("RGB", (100, 80)), "framing")
+            ask(provider, Raster.blank((100, 80)), "framing")
         assert "private response" not in str(caught.value)
     finally:
         provider.client.close()

@@ -5,10 +5,10 @@ from io import BytesIO
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.bsp_scenes import IMAGE_ENCODING, StreamingClient, contains, score, totals
 from waldofinder.provider import ProviderError
+from waldofinder.raster import Raster
 
 
 def fixture_result(candidates, pruned=(), untested=()):
@@ -88,7 +88,7 @@ def test_transport_errors_are_not_counted_as_model_misses():
 
 def test_streaming_transport_keeps_dimensions_detail_and_exact_sent_artifact(tmp_path):
     png = BytesIO()
-    Image.new("RGB", (31, 23), "orange").save(png, format="PNG")
+    Raster.blank((31, 23), "orange").save(png, format="PNG")
     crop = {
         "url": "data:image/png;base64," + base64.b64encode(png.getvalue()).decode(),
         "detail": "original",
@@ -102,8 +102,8 @@ def test_streaming_transport_keeps_dimensions_detail_and_exact_sent_artifact(tmp
         assert sent["detail"] == "original"
         assert sent["url"].startswith("data:image/jpeg;base64,")
         raw = base64.b64decode(sent["url"].split(",")[1])
-        with Image.open(BytesIO(raw)) as image:
-            assert image.size == (31, 23)
+        image = Raster.open(BytesIO(raw))
+        assert image.size == (31, 23)
         assert (
             tmp_path / "transport-inputs" / (hashlib.sha256(raw).hexdigest() + ".jpg")
         ).read_bytes() == raw

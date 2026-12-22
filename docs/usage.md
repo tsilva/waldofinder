@@ -625,9 +625,12 @@ uv --config-file uv.toml run ruff check .
 uv --config-file uv.toml run ruff format --check .
 ```
 
-The lock includes Pillow 13 security fixes and an updated trusted certificate bundle.
+Image processing uses libvips for PNG, JPEG and WebP. Orientation is applied before
+cropping. The upload limit is 40 megapixels and the reference limit is 4 megapixels.
+Resampling and encoded bytes can change between backends. Compare new experiments
+using their recorded hashes and retain the original environment for historical results.
 Dependencies are locked in `uv.lock`; uv excludes packages released within the
-last seven days. Commands select `uv.toml` explicitly to avoid machine-wide configuration
+last 24 hours. Commands select `uv.toml` explicitly to avoid machine-wide configuration
 overrides; keep its age policy aligned with `pyproject.toml`. Offline tests cover geometry, branch selection, request caps,
 provider parsing and payloads, credential redaction, and result artifacts.
 The browser-startup tests use Node's built-in test runner to check asynchronous

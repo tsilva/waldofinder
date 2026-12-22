@@ -1,4 +1,5 @@
 import json
+import struct
 import threading
 from argparse import Namespace
 from datetime import UTC, datetime
@@ -6,10 +7,10 @@ from io import BytesIO
 
 import httpx
 import pytest
-from PIL import Image
 
 from waldofinder.dashboard import TERMINAL, Dashboard, DashboardError, validate_config
 from waldofinder.provider import DECISION_MODEL, model_is_2026
+from waldofinder.raster import Raster
 from waldofinder.search import search
 from waldofinder.web import Server
 
@@ -48,9 +49,9 @@ class Provider:
 @pytest.fixture
 def app(tmp_path):
     image = tmp_path / "scene.png"
-    Image.new("RGB", (81, 63), color="orange").save(image)
+    Raster.blank((81, 63), color="orange").save(image)
     reference = tmp_path / "reference.png"
-    Image.new("RGB", (15, 30), color="red").save(reference)
+    Raster.blank((15, 30), color="red").save(reference)
     args = Namespace(
         runs_dir=tmp_path / "runs",
         image=image,
@@ -213,7 +214,7 @@ def test_direct_localization_configuration_artifacts_and_reload(app):
     assert model["summary"]["requests"] == 1
     assert model["regions"]["root"]["bbox_pixels"] == [8, 12, 25, 26]
     assert model["regions"]["root"]["crop"] == "crops/root.jpg"
-    assert Image.open(session.folder / "model-00/crops/root.jpg").size == (81, 63)
+    assert Raster.open(session.folder / "model-00/crops/root.jpg").size == (81, 63)
     saved = json.loads((session.folder / "results.json").read_text())
     assert saved["prompt_version"] == state["prompt_version"]
     # Exercise the CLI-style history importer as well as saved dashboard sessions.
@@ -260,7 +261,7 @@ def test_legacy_models_cannot_start_or_replay(app, monkeypatch):
 
 def test_upload_and_path_guards(app):
     buffer = BytesIO()
-    Image.new("RGB", (13, 17)).save(buffer, format="PNG")
+    Raster.blank((13, 17)).save(buffer, format="PNG")
     info = app.upload(buffer.getvalue(), "../../new-scene.png")
     assert info["name"] == "new-scene.png" and info["width"] == 13
     assert app.image(info["id"]).is_file()
@@ -309,8 +310,8 @@ def test_completion_events_are_not_delayed_by_a_slower_crop(tmp_path):
                 fast.set()
             return super().classify(model, image)
 
-    image = Image.new("RGB", (8, 4), "blue")
-    image.paste("red", (0, 0, 4, 4))
+    image = Raster.blank((8, 4), "blue")
+    image.rectangle((0, 0, 3, 3), fill="red")
     observed = []
     from waldofinder.dashboard import DEFAULTS
 
@@ -402,7 +403,19 @@ def test_dashboard_branding_assets_and_static_boundary(app):
             icon = client.get("/favicon.ico")
             assert icon.status_code == 200
             assert icon.headers["content-type"].startswith("image/")
-            assert Image.open(BytesIO(icon.content)).info["sizes"] == {(16, 16), (32, 32), (48, 48)}
+            assert struct.unpack_from("<HHH", icon.content) == (0, 1, 3)
+            sizes = set()
+            for index in range(3):
+                w, h, _, _, _, _, length, start = struct.unpack_from(
+                    "<BBBBHHII", icon.content, 6 + 16 * index
+                )
+                assert length and 54 <= start < start + length <= len(icon.content)
+                sizes.add((w, h))
+            assert sizes == {
+                (16, 16),
+                (32, 32),
+                (48, 48),
+            }
             manifest = client.get("/brand/site.webmanifest")
             assert manifest.headers["content-type"] == "application/manifest+json"
             assert manifest.json()["start_url"] == "/"
@@ -410,7 +423,7 @@ def test_dashboard_branding_assets_and_static_boundary(app):
                 response = client.get("/brand/" + entry["src"])
                 assert response.status_code == 200
                 assert response.headers["content-type"] == "image/png"
-                width, height = Image.open(BytesIO(response.content)).size
+                width, height = Raster.open(BytesIO(response.content)).size
                 assert f"{width}x{height}" == entry["sizes"]
             for path in (
                 "/brand/favicon-32.png",

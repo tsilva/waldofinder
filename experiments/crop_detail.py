@@ -10,8 +10,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PIL import Image, ImageOps
-
 from waldofinder.cli import parser
 from waldofinder.provider import (
     PROMPT,
@@ -21,6 +19,7 @@ from waldofinder.provider import (
     public_models,
     supports_effort,
 )
+from waldofinder.raster import Raster
 
 PIXEL_HASH = "5e45fdbdf048e26123dd8c1d030a0c27e0878dde3630b7dea38b5b0549e09c02"
 MODELS = ("google/gemini-4-argon", "openai/gpt-6.1-sol")
@@ -156,8 +155,7 @@ localization. A–C contain the same Waldo at nested crop sizes.</small></p>
 
 
 def prepare(image_path, output):
-    with Image.open(image_path) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
+    image = Raster.open(image_path)
     if image.size != (1080, 675) or digest(image.tobytes()) != PIXEL_HASH:
         raise ValueError("This experiment requires the previously labeled beach image.")
     output.mkdir(parents=True, exist_ok=False)
@@ -171,9 +169,7 @@ def prepare(image_path, output):
             variant = (
                 crop
                 if scale == 1
-                else crop.resize(
-                    (crop.width * scale, crop.height * scale), Image.Resampling.LANCZOS
-                )
+                else crop.resize((crop.width * scale, crop.height * scale), "lanczos3")
             )
             relative = f"crops/{name}-{scale}x.png"
             variant.save(output / relative)
@@ -214,7 +210,7 @@ def prepare(image_path, output):
             "timeout": 180,
             "structured": True,
             "concurrency": 24,
-            "interpolation": "Pillow Lanczos",
+            "interpolation": "libvips Lanczos3",
             "automatic_retries": 0,
         },
         "cases": cases,
@@ -277,8 +273,8 @@ def run(output, record, reference):
             }
             started = time.monotonic()
             try:
-                with Image.open(output / variant["file"]) as crop:
-                    observation.update(provider.classify(model, crop))
+                crop = Raster.open(output / variant["file"])
+                observation.update(provider.classify(model, crop))
             except ProviderError as error:
                 observation.update(
                     error=str(error),

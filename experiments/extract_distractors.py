@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from waldofinder.raster import Raster
 
 PDF_SHA256 = "8a4033c7d3602c6664966bcc7c47c8e6f3e43a5e324870818cffe20bfbc840e1"
 PAGES = {"wenda": (3, (330, 55, 835, 1435)), "odlaw": (5, (220, 55, 940, 1435))}
@@ -45,8 +45,8 @@ def main():
                 ],
                 check=True,
             )
-            with Image.open(prefix + ".png") as source:
-                image = source.convert("RGB").crop(bounds)
+            source = Raster.open(prefix + ".png")
+            image = source.crop(bounds)
             image.thumbnail((700, 1121))
             destination = args.output / f"{name}-reference.png"
             image.save(destination)

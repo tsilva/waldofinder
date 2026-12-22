@@ -9,11 +9,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PIL import Image
-
 from experiments.crop_detail import CASES, MODELS, digest
 from waldofinder.cli import parser
 from waldofinder.provider import PROMPT, PROMPT_VERSION, OpenRouter, ProviderError, public_models
+from waldofinder.raster import Raster
 
 SOURCE_URL = "https://wallpapers.com/images/hd/where-s-waldo-beach-crowd-d614ctoxorwugf1b.jpg"
 SOURCE_PAGE = "https://wallpapers.com/wallpapers/where-s-waldo-beach-crowd-d614ctoxorwugf1b.html"
@@ -117,8 +116,8 @@ A–C contain the same Waldo at nested crop sizes.</p>{repeat_section}{"".join(s
 
 def prepare(source_path, folder):
     source_raw = source_path.read_bytes()
-    with Image.open(source_path) as image:
-        image = image.convert("RGB")
+    image = Raster.open(source_path)
+
     if image.size != (3000, 1926) or digest(source_raw) != SOURCE_HASH:
         raise ValueError("Expected the verified 3000x1926 source.")
     folder.mkdir(parents=True, exist_ok=False)
@@ -129,9 +128,7 @@ def prepare(source_path, folder):
         box = tuple(round(v * 25 / 9 + (51 if i % 2 else 0)) for i, v in enumerate(low_box))
         crop = image.crop(box)
         low_size = (low_box[2] - low_box[0], low_box[3] - low_box[1])
-        degraded = crop.resize(low_size, Image.Resampling.LANCZOS).resize(
-            crop.size, Image.Resampling.LANCZOS
-        )
+        degraded = crop.resize(low_size, "lanczos3").resize(crop.size, "lanczos3")
         variants = []
         for condition, variant in (("source", crop), ("degraded", degraded)):
             relative = f"crops/{name}-{condition}.png"
@@ -248,8 +245,8 @@ def live(folder, record):
                 "started_at": datetime.now(UTC).isoformat(),
             }
             try:
-                with Image.open(folder / variant["file"]) as crop:
-                    result.update(provider.classify(model, crop))
+                crop = Raster.open(folder / variant["file"])
+                result.update(provider.classify(model, crop))
             except ProviderError as error:
                 result.update(
                     error=str(error),

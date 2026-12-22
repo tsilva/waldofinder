@@ -5,18 +5,18 @@ import json
 from collections import deque
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from waldofinder.raster import Raster
 
 from .image_detail import CASES, TRUTH, evaluate
 from .openai_controls import save, sha
 
 
 def magenta_components(image):
-    image = image.convert("RGB")
+
     width, height = image.size
     points = {
         i
-        for i, (r, g, b) in enumerate(getattr(image, "get_flattened_data", image.getdata)())
+        for i, (r, g, b) in enumerate(image.pixels())
         if r >= 180 and b >= 140 and g <= 110 and r - g >= 100 and b - g >= 90
     }
     components = []
@@ -66,8 +66,8 @@ def prepare_review(folder, record):
         raw = (folder / row["output_file"]).read_bytes()
         if sha(raw) != row["output_sha256"]:
             raise ValueError("Output image changed")
-        with Image.open(folder / row["output_file"]) as image:
-            components = magenta_components(image)
+        image = Raster.open(folder / row["output_file"])
+        components = magenta_components(image)
         row["proposed_circles"] = [
             c
             | {
@@ -87,17 +87,17 @@ def prepare_review(folder, record):
             ],
             key=lambda r: r["replicate"],
         )
-        sheet = Image.new("RGB", (1620, 580 * 3), "#111827")
-        draw = ImageDraw.Draw(sheet)
-        source = Image.open(folder / f"{case}.png").convert("RGB").resize((810, 520))
+        sheet = Raster.blank((1620, 580 * 3), "#111827")
+        draw = sheet
+        source = Raster.open(folder / f"{case}.png").resize((810, 520))
         sheet.paste(source, (0, 40))
         draw.text((10, 10), f"SOURCE: {case}, unmarked", fill="white")
         for i, row in enumerate(rows, start=1):
             x, y = (i % 2) * 810, (i // 2) * 580
-            image = Image.open(folder / row["output_file"]).convert("RGB").resize((810, 520))
+            image = Raster.open(folder / row["output_file"]).resize((810, 520))
             if case == "positive":
                 x0, y0, x1, y1 = CASES[case]["box"]
-                ink = ImageDraw.Draw(image)
+                ink = image
                 ink.rectangle(
                     [
                         (TRUTH[0] - x0) / 2,

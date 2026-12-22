@@ -3,13 +3,11 @@
 import csv
 import json
 
-from PIL import ImageDraw
-
 
 def write_report(image, result, output):
     for index, model in enumerate(result["models"]):
         annotated = image.copy()
-        draw = ImageDraw.Draw(annotated)
+        draw = annotated
         for item in model["observations"]:
             localization = result.get("config", {}).get("strategy") == "bbox"
             if localization and not item.get("bbox_pixels"):

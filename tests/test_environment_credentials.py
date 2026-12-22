@@ -7,9 +7,9 @@ from pathlib import Path
 
 import httpx
 import pytest
-from PIL import Image
 
 from waldofinder import cli, credentials, provider
+from waldofinder.raster import Raster
 
 
 def test_missing_environment_never_consults_a_cache_or_helper(monkeypatch):
@@ -52,7 +52,7 @@ def test_offline_preview_does_not_need_a_provider_route(tmp_path, monkeypatch):
         provider.httpx, "Client", lambda **_settings: pytest.fail("HTTP client was opened")
     )
     image = tmp_path / "synthetic.png"
-    Image.new("RGB", (17, 11)).save(image)
+    Raster.blank((17, 11)).save(image)
     output = tmp_path / "preview"
     args = cli.parser().parse_args(["preview", str(image), "--tiles", "7", "--output", str(output)])
     assert cli.execute(args) == 0
@@ -80,7 +80,7 @@ def test_actual_image_client_uses_supplied_environment_with_no_implicit_proxy(
         subprocess, "run", lambda *_a, **_k: pytest.fail("Credential helper started")
     )
     reference = tmp_path / "reference.png"
-    Image.new("RGB", (2, 3), "green").save(reference)
+    Raster.blank((2, 3), "green").save(reference)
     real_client = httpx.Client
     seen = []
 
@@ -126,10 +126,7 @@ def test_actual_image_client_uses_supplied_environment_with_no_implicit_proxy(
     )
     with_client = provider.OpenRouter(args)
     try:
-        assert (
-            with_client.classify("synthetic/model", Image.new("RGB", (4, 4)))["decision"]
-            == "absent"
-        )
+        assert with_client.classify("synthetic/model", Raster.blank((4, 4)))["decision"] == "absent"
     finally:
         with_client.close()
     assert len(seen) == 1

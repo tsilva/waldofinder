@@ -1,7 +1,5 @@
 """Experimental evidence-based identity gate; no scene labels or coordinates."""
 
-from PIL import Image
-
 from experiments.recenter_search import ask, window
 
 VERSION = "waldo-visible-identity-v1"
@@ -168,4 +166,4 @@ def head_view(image, answers):
 
 def magnify(image):
     """Nearest-neighbour display pixels, not recovered or generated image detail."""
-    return image.resize((image.width * 3, image.height * 3), Image.Resampling.NEAREST)
+    return image.resize((image.width * 3, image.height * 3), "nearest")

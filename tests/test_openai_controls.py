@@ -4,7 +4,6 @@ from io import BytesIO
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.image_detail import CASES, SCHEMA
 from experiments.openai_controls import (
@@ -16,6 +15,7 @@ from experiments.openai_controls import (
     safe_usage,
     sol_body,
 )
+from waldofinder.raster import Raster
 
 
 def record_and_inputs(folder):
@@ -124,7 +124,7 @@ def test_native_sol_stream_scores_the_real_target(tmp_path):
 def test_image_edit_returns_saved_pixels_for_independent_review(tmp_path):
     record = record_and_inputs(tmp_path)
     raw = BytesIO()
-    Image.new("RGB", (16, 16), "white").save(raw, format="PNG")
+    Raster.blank((16, 16), "white").save(raw, format="PNG")
 
     def handler(r):
         assert r.url.path == "/v1/images/edits"
@@ -150,15 +150,18 @@ def test_image_edit_returns_saved_pixels_for_independent_review(tmp_path):
 
 
 def test_circle_proposals_map_output_coordinates_to_frozen_truth():
-    from PIL import ImageDraw
-
     from experiments.image_detail import evaluate
     from experiments.review_openai_controls import magenta_components
+    from waldofinder.raster import Raster
 
-    image = Image.new("RGB", (1620, 1040), "white")
-    ink = ImageDraw.Draw(image)
-    ink.ellipse([432, 688, 522, 812], outline="#ff00ff", width=5)
-    ink.rectangle([5, 5, 7, 7], fill="#ff00ff")  # tiny noise is not a circle
+    pixels = bytearray(b"\xff" * (1620 * 1040 * 3))
+    for y in range(688, 813):
+        for x in range(432, 523):
+            if 0.86 <= ((x - 477) / 45) ** 2 + ((y - 750) / 62) ** 2 <= 1:
+                start = (y * 1620 + x) * 3
+                pixels[start : start + 3] = b"\xff\x00\xff"
+    image = Raster.from_rgb((1620, 1040), bytes(pixels))
+    image.rectangle([5, 5, 7, 7], fill="#ff00ff")  # tiny noise is not a circle
     proposals = magenta_components(image)
     assert len(proposals) == 1
     assert evaluate({"decision": "present", "bbox": proposals[0]["bbox"]}, CASES["positive"])[

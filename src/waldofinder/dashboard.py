@@ -15,7 +15,7 @@ from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from waldofinder.raster import Raster
 
 from . import __version__
 from .geometry import Region, grid
@@ -245,9 +245,8 @@ class Dashboard:
 
     def image_info(self, image_id, name=None):
         path = self.image(image_id)
-        with Image.open(path) as source:
-            image = ImageOps.exif_transpose(source)
-            w, h = image.size
+        image = Raster.open(path)
+        w, h = image.size
         return {
             "id": image_id,
             "name": name or ("Beach scene" if image_id == "sample" else "Uploaded scene"),
@@ -258,11 +257,8 @@ class Dashboard:
 
     def upload(self, raw, name):
         try:
-            with Image.open(BytesIO(raw)) as source:
-                if source.width * source.height > 40_000_000:
-                    raise ValueError
-                image = ImageOps.exif_transpose(source).convert("RGB")
-        except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError):
+            image = Raster.open(BytesIO(raw))
+        except (ValueError, OSError):
             raise DashboardError(
                 "Use a valid PNG, JPEG or WebP image, up to 40 megapixels."
             ) from None
@@ -491,9 +487,8 @@ class Dashboard:
                 for name, exemplar in distractors.items():
                     (folder / f"{name}-reference.png").write_bytes(exemplar.png)
             raw = image_path.read_bytes()
-            with Image.open(BytesIO(raw)) as loaded:
-                image = ImageOps.exif_transpose(loaded).convert("RGB")
-                image.save(folder / "input.png")
+            image = Raster.open(BytesIO(raw))
+            image.save(folder / "input.png")
             state = dict(
                 id=run_id,
                 seq=0,
@@ -585,26 +580,26 @@ class Dashboard:
                 models=[],
             )
             session.emit("run_started")
-            with Image.open(session.folder / "input.png") as image:
-                image.load()
-                completed = {}
+            image = Raster.open(session.folder / "input.png")
 
-                def checkpoint(index, summary):
-                    summary["released"] = state["models"][index].get("released")
-                    completed[index] = summary
-                    result["models"] = [completed[i] for i in sorted(completed)]
-                    write_report(image, result, session.folder)
+            completed = {}
 
-                search_models(
-                    image,
-                    [m["model"] for m in state["models"]],
-                    provider,
-                    state["config"],
-                    session.folder,
-                    on_event=session.emit,
-                    cancel=session.cancel,
-                    on_model_finished=checkpoint,
-                )
+            def checkpoint(index, summary):
+                summary["released"] = state["models"][index].get("released")
+                completed[index] = summary
+                result["models"] = [completed[i] for i in sorted(completed)]
+                write_report(image, result, session.folder)
+
+            search_models(
+                image,
+                [m["model"] for m in state["models"]],
+                provider,
+                state["config"],
+                session.folder,
+                on_event=session.emit,
+                cancel=session.cancel,
+                on_model_finished=checkpoint,
+            )
             session.emit(
                 "run_finished", {"status": "cancelled" if session.cancel.is_set() else "completed"}
             )

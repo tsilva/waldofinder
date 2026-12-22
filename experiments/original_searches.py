@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
-from PIL import Image
+
+from waldofinder.raster import Raster
 
 MODEL = "google/gemini-4-argon"
 POINT = [1856, 754]
@@ -115,8 +116,8 @@ def audit(output, record):
     """Check saved source/crop identity and derive event-based detection times."""
     source = output.parent / record["first_run"] / "input.png"
     source_bytes = source.read_bytes()
-    image = Image.open(source).convert("RGB")
-    image.load()
+    image = Raster.open(source)
+
     verified, generations, providers = [], [], set()
     for row in record["runs"]:
         folder = output.parent / row["id"]

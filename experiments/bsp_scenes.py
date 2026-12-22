@@ -13,7 +13,6 @@ from io import BytesIO
 from pathlib import Path
 
 import httpx
-from PIL import Image, ImageOps
 
 from waldofinder.cli import parser as cli_parser
 from waldofinder.provider import (
@@ -25,6 +24,7 @@ from waldofinder.provider import (
     public_models,
     supports_effort,
 )
+from waldofinder.raster import Raster
 from waldofinder.reference import distractor_manifest
 from waldofinder.report import write_report
 from waldofinder.search import search_models
@@ -210,10 +210,10 @@ class StreamingClient:
         body = dict(kwargs["json"], stream=True, stream_options={"include_usage": True})
         crop = body["messages"][0]["content"][-1]["image_url"]
         raw = base64.b64decode(crop["url"].split(",", 1)[1])
-        with Image.open(BytesIO(raw)) as image:
-            encoded = BytesIO()
-            image.convert("RGB").save(encoded, **IMAGE_ENCODING)
-            dimensions = list(image.size)
+        image = Raster.open(BytesIO(raw))
+        encoded = BytesIO()
+        image.save(encoded, **IMAGE_ENCODING)
+        dimensions = list(image.size)
         jpeg = encoded.getvalue()
         digest = sha(jpeg)
         (self.output / f"{digest}.jpg").write_bytes(jpeg)
@@ -379,8 +379,7 @@ def live(output, record):
         raw = (source / scene["file"]).read_bytes()
         if sha(raw) != scene["sha256"]:
             raise ValueError("Frozen scene bytes changed")
-        with Image.open(BytesIO(raw)) as loaded:
-            image = ImageOps.exif_transpose(loaded).convert("RGB")
+        image = Raster.open(BytesIO(raw))
         image.save(folder / "input.png")
         events = (folder / "events.jsonl").open("w")
         event_lock = threading.Lock()

@@ -12,8 +12,6 @@ from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image
-
 from waldofinder.cli import parser
 from waldofinder.provider import (
     IMAGE_DETAIL,
@@ -25,6 +23,7 @@ from waldofinder.provider import (
     public_models,
     supports_effort,
 )
+from waldofinder.raster import Raster
 
 
 def sha(raw):
@@ -84,13 +83,13 @@ def prepare(source_run, region_id, repeats, expected, output):
             raise ValueError("The original models did not receive identical crop files.")
         raw = data
         baseline.append({"model": model["model"], "observation": observation})
-    with Image.open(BytesIO(raw)) as image:
-        image.load()
-        stream = BytesIO()
-        image.save(stream, format="PNG")
-        if stream.getvalue() != raw:
-            raise ValueError("Provider re-encoding would change the exact input bytes.")
-        size = image.size
+    image = Raster.open(BytesIO(raw))
+
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    if stream.getvalue() != raw:
+        raise ValueError("Provider re-encoding would change the exact input bytes.")
+    size = image.size
     output.mkdir(parents=True, exist_ok=False)
     (output / "crop.png").write_bytes(raw)
     shutil.copyfile(source_run / "reference.png", output / "reference.png")
@@ -185,8 +184,8 @@ def live(output, record):
                 "started_at": datetime.now(UTC).isoformat(),
             }
             try:
-                with Image.open(output / "crop.png") as image:
-                    result.update(provider.classify(model, image))
+                image = Raster.open(output / "crop.png")
+                result.update(provider.classify(model, image))
                 baseline = next(b["observation"] for b in record["baseline"] if b["model"] == model)
                 if result["request_settings"] != baseline["request_settings"]:
                     result["settings_match_baseline"] = False

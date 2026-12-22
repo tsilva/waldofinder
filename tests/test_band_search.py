@@ -2,12 +2,12 @@ import json
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.band_search import band_search, map_location, map_questions, ranked_cells
 from tests.test_focused_verification import evidence
 from tests.test_recenter_search import choice, fake_provider
 from waldofinder.provider import ProviderError
+from waldofinder.raster import Raster
 
 
 def locations(x=2, y=2, bands=5):
@@ -130,7 +130,7 @@ def test_ten_band_actual_request_has_eleven_choices_per_axis_and_no_extra_model_
 
     provider = fake_provider(handler)
     try:
-        row = map_location(provider, Image.new("RGB", (3000, 2000)), bands=10)
+        row = map_location(provider, Raster.blank((3000, 2000)), bands=10)
         assert row["answers"]["x"]["choice"] == "band8"
         assert row["request_settings"]["prompt_version"] == "waldo-row-column-location-10-v1"
     finally:

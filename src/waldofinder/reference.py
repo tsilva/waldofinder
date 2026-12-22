@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from waldofinder.raster import Raster
 
 DEFAULT_REFERENCE = Path("data/waldo-reference.jpg")
 PUBLISHER_SOURCE = "https://waldo.candlewick.com/images/waldo-wave.jpg"
@@ -46,16 +46,13 @@ def load_reference(path):
         if path.stat().st_size > 10_000_000:
             raise ValueError
         raw = path.read_bytes()
-        with Image.open(BytesIO(raw)) as source:
-            if source.width * source.height > 4_000_000:
-                raise ValueError
-            image = ImageOps.exif_transpose(source).convert("RGB")
+        image = Raster.open(BytesIO(raw), max_pixels=4_000_000)
         stream = BytesIO()
         image.save(stream, format="PNG")
         return VisualReference(
             stream.getvalue(), hashlib.sha256(raw).hexdigest(), image.width, image.height
         )
-    except (OSError, ValueError, Image.DecompressionBombError):
+    except (OSError, ValueError):
         raise ValueError(
             "Choose a valid Waldo reference image with --reference (up to 10 MB / 4 megapixels)."
         ) from None

@@ -9,7 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
-from PIL import Image, ImageOps
+
+from waldofinder.raster import Raster
 
 from . import __version__
 from .credentials import (
@@ -176,8 +177,7 @@ def execute(args):
     from io import BytesIO
 
     raw = args.image.read_bytes()
-    with Image.open(BytesIO(raw)) as source:
-        image = ImageOps.exif_transpose(source).convert("RGB")
+    image = Raster.open(BytesIO(raw))
     config = {
         k: getattr(args, k, None)
         for k in (

@@ -5,7 +5,6 @@ from io import BytesIO
 
 import httpx
 import pytest
-from PIL import Image
 
 from waldofinder.provider import (
     DECISION_MODEL,
@@ -21,6 +20,7 @@ from waldofinder.provider import (
     parse_answer,
     public_models,
 )
+from waldofinder.raster import Raster
 from waldofinder.reference import VisualReference, load_reference
 
 
@@ -59,7 +59,7 @@ def test_decisions_payload_and_typed_answer(structured, decision):
         assert all(p["image_url"]["url"].startswith("data:image/webp;base64,") for p in images)
         assert [p["image_url"]["detail"] for p in images] == ["auto", "auto", "auto", "high"]
         crop = base64.b64decode(images[-1]["image_url"]["url"].split(",")[1])
-        assert Image.open(BytesIO(crop)).size == (41, 29)
+        assert Raster.open(BytesIO(crop)).size == (41, 29)
         question = body["questions"]["waldo"]
         assert question["type"] == "choice"
         assert set(question["criteria"]) == {"present", "absent", "uncertain"}
@@ -69,7 +69,7 @@ def test_decisions_payload_and_typed_answer(structured, decision):
 
     client = make_client(handler, structured=structured)
     try:
-        answer = client.classify(DECISION_MODEL, Image.new("RGB", (41, 29)))
+        answer = client.classify(DECISION_MODEL, Raster.blank((41, 29)))
         assert answer["decision"] == decision and answer["confidence"] == 0.8
         assert answer["probabilities"]["present"] == 0.9
         assert answer["usage"]["cost"] == 0.00002
@@ -103,7 +103,7 @@ def test_invalid_decisions_retain_usage_and_generation(change):
     )
     try:
         with pytest.raises(ProviderError) as caught:
-            client.classify(DECISION_MODEL, Image.new("RGB", (4, 4)))
+            client.classify(DECISION_MODEL, Raster.blank((4, 4)))
         assert caught.value.generation_id == "gen-decision"
         assert caught.value.usage["cost"] == 0.00002
     finally:
@@ -126,7 +126,7 @@ def test_decision_search_saves_exact_compact_wire_images_and_dimensions(tmp_path
 
     client = make_client(handler)
     reference = tmp_path / "source-reference.png"
-    Image.new("RGB", (2000, 1000), "red").save(reference)
+    Raster.blank((2000, 1000), "red").save(reference)
     client.reference = load_reference(reference)
     client.reference_data_url = client.reference.data_url
     config = dict(
@@ -142,13 +142,11 @@ def test_decision_search_saves_exact_compact_wire_images_and_dimensions(tmp_path
     )
     output = tmp_path / "model-00"
     try:
-        result = search(
-            Image.new("RGB", (2000, 1000), "blue"), DECISION_MODEL, client, config, output
-        )
+        result = search(Raster.blank((2000, 1000), "blue"), DECISION_MODEL, client, config, output)
         row = result["observations"][0]
         assert row["status"] == "ok" and row["crop_box"] == (0, 0, 2000, 1000)
-        assert Image.open(BytesIO(wire[0])).size == (512, 256)
-        assert Image.open(BytesIO(wire[-1])).size == (1024, 512)
+        assert Raster.open(BytesIO(wire[0])).size == (512, 256)
+        assert Raster.open(BytesIO(wire[-1])).size == (1024, 512)
         assert (output / row["crop"]).suffix == ".webp"
         files = ["reference.webp", "wenda-reference.webp", "odlaw-reference.webp", row["crop"]]
         assert [(output / name).read_bytes() for name in files] == wire
@@ -170,7 +168,7 @@ def test_unsupported_decision_controls_never_send(localization, effort):
     client.localization, client.reasoning_effort = localization, effort
     try:
         with pytest.raises(ProviderError):
-            client.classify(DECISION_MODEL, Image.new("RGB", (4, 4)))
+            client.classify(DECISION_MODEL, Raster.blank((4, 4)))
     finally:
         client.close()
 
@@ -253,7 +251,7 @@ def test_full_image_localization_payload_preserves_dimensions_and_validates_box(
         image = content[-1]["image_url"]
         assert image["detail"] == "original" and image["url"].startswith("data:image/jpeg;base64,")
         raw = base64.b64decode(image["url"].split(",")[1])
-        assert Image.open(BytesIO(raw)).size == (101, 67)
+        assert Raster.open(BytesIO(raw)).size == (101, 67)
         captured["sent_sha"] = hashlib.sha256(raw).hexdigest()
         if structured:
             assert body["response_format"]["json_schema"]["schema"] == LOCALIZATION_SCHEMA
@@ -286,7 +284,7 @@ def test_full_image_localization_payload_preserves_dimensions_and_validates_box(
     client = make_client(handler, structured=structured)
     client.localization = True
     try:
-        answer = client.classify("test", Image.new("RGB", (101, 67)))
+        answer = client.classify("test", Raster.blank((101, 67)))
         assert answer["bbox"] == [100, 200, 300, 400]
         assert answer["request_settings"]["prompt_version"] == LOCALIZATION_VERSION
         assert answer["request_settings"]["search_image_sha256"] == captured["sent_sha"]
@@ -323,7 +321,7 @@ def test_invalid_localization_response_retains_generation_and_cost():
     client.localization = True
     try:
         with pytest.raises(ProviderError) as caught:
-            client.classify("test", Image.new("RGB", (10, 20)))
+            client.classify("test", Raster.blank((10, 20)))
         assert (
             caught.value.generation_id == "gen-invalid-box" and caught.value.usage["cost"] == 0.03
         )
@@ -363,7 +361,7 @@ def make_client(handler, structured=True):
     provider.client = httpx.Client(transport=httpx.MockTransport(handler))
     provider.max_tokens, provider.structured = 512, structured
     stream = BytesIO()
-    Image.new("RGB", (2, 3), "green").save(stream, format="PNG")
+    Raster.blank((2, 3), "green").save(stream, format="PNG")
     raw = stream.getvalue()
     provider.reference = VisualReference(raw, hashlib.sha256(raw).hexdigest(), 2, 3)
     provider.reference_data_url = provider.reference.data_url
@@ -388,7 +386,7 @@ def test_openrouter_image_payload_and_schema():
         assert all(row["image_url"]["detail"] == "auto" for row in images[:3])
         assert images[3]["image_url"]["detail"] == "original"
         reference, crop = [
-            Image.open(BytesIO(base64.b64decode(row["image_url"]["url"].split(",")[1])))
+            Raster.open(BytesIO(base64.b64decode(row["image_url"]["url"].split(",")[1])))
             for row in (images[0], images[-1])
         ]
         assert reference.size == (2, 3) and reference.getpixel((0, 0)) == (0, 128, 0)
@@ -417,7 +415,7 @@ def test_openrouter_image_payload_and_schema():
 
     client = make_client(handler)
     try:
-        answer = client.classify("test", Image.new("RGB", (4, 4)))
+        answer = client.classify("test", Raster.blank((4, 4)))
         assert answer["returned_model"] == "actual" and answer["generation_id"] == "gen"
         assert answer["request_settings"]["prompt_version"] == PROMPT_VERSION
         assert answer["request_settings"]["reference_sha256"] == client.reference.sha256
@@ -433,7 +431,7 @@ def test_openrouter_image_payload_and_schema():
 def test_provider_does_not_echo_error_body():
     client = make_client(lambda _: httpx.Response(401, text="sensitive-key-provider-error"))
     with pytest.raises(ProviderError) as error:
-        client.classify("test", Image.new("RGB", (4, 4)))
+        client.classify("test", Raster.blank((4, 4)))
     assert "sensitive" not in str(error.value) and "401" in str(error.value)
     client.close()
 
@@ -450,7 +448,7 @@ def test_http_errors_distinguish_proxy_failures_from_upstream_failures(decision,
     )
     try:
         with pytest.raises(ProviderError) as caught:
-            client.classify(DECISION_MODEL, Image.new("RGB", (4, 4)))
+            client.classify(DECISION_MODEL, Raster.blank((4, 4)))
         assert str(caught.value) == f"{origin} HTTP 502; response body suppressed."
     finally:
         client.close()
@@ -468,7 +466,7 @@ def test_invalid_completion_retains_usage():
         )
     )
     with pytest.raises(ProviderError) as error:
-        client.classify("test", Image.new("RGB", (4, 4)))
+        client.classify("test", Raster.blank((4, 4)))
     assert error.value.usage["cost"] == 1 and error.value.generation_id == "gen"
     assert error.value.finish_reason == "length"
     client.close()
@@ -499,7 +497,7 @@ def test_reasoning_models_do_not_receive_unsupported_temperature():
         "new/model": {"supported_parameters": ["reasoning", "structured_outputs"]}
     }
     try:
-        answer = client.classify("new/model", Image.new("RGB", (4, 4)))
+        answer = client.classify("new/model", Raster.blank((4, 4)))
         assert answer["request_settings"]["reasoning"]["effort"] == "low"
     finally:
         client.close()
@@ -507,21 +505,21 @@ def test_reasoning_models_do_not_receive_unsupported_temperature():
 
 def test_reference_is_normalized_and_bound_to_exact_bytes(tmp_path):
     path = tmp_path / "example.jpg"
-    Image.new("RGB", (5, 7), "red").save(path)
+    Raster.blank((5, 7), "red").save(path)
     reference = load_reference(path)
     assert reference.manifest["source_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert reference.manifest["sha256"] == hashlib.sha256(reference.png).hexdigest()
     assert reference.manifest["source_url"] is None
     assert reference.manifest["width"] == 5 and reference.manifest["height"] == 7
     path.write_bytes(b"changed")
-    assert Image.open(BytesIO(reference.png)).size == (5, 7)
+    assert Raster.open(BytesIO(reference.png)).size == (5, 7)
     with pytest.raises(ValueError, match="reference"):
         load_reference(path)
 
 
 def test_reference_rejects_oversized_image_before_decoding(tmp_path):
     path = tmp_path / "large.png"
-    Image.new("RGB", (2001, 2000)).save(path)
+    Raster.blank((2001, 2000)).save(path)
     with pytest.raises(ValueError, match="reference"):
         load_reference(path)
 
@@ -562,7 +560,7 @@ def test_selected_reasoning_effort_reaches_request(parameter, effort):
         }
     }
     try:
-        result = client.classify("test", Image.new("RGB", (4, 4)))
+        result = client.classify("test", Raster.blank((4, 4)))
         recorded = result["request_settings"][parameter]
         assert (recorded["effort"] if isinstance(recorded, dict) else recorded) == effort
         assert result["usage"]["completion_tokens_details"]["reasoning_tokens"] == 100
@@ -579,7 +577,7 @@ def test_unsupported_effort_is_not_silently_ignored():
     }
     try:
         with pytest.raises(ProviderError, match="does not support"):
-            client.classify("test", Image.new("RGB", (4, 4)))
+            client.classify("test", Raster.blank((4, 4)))
         assert not calls
     finally:
         client.close()
@@ -608,7 +606,7 @@ def test_internal_experiment_prompt_override_is_sent_and_recorded():
     client.prompt = "Frozen scene-only experiment prompt"
     client.prompt_version = "test-scene-version"
     try:
-        result = client.classify("test", Image.new("RGB", (4, 4)))
+        result = client.classify("test", Raster.blank((4, 4)))
         assert result["request_settings"]["prompt_version"] == "test-scene-version"
     finally:
         client.close()

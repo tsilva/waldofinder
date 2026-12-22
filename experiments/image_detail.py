@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
-from PIL import Image, ImageDraw
 
 from waldofinder.cli import parser
 from waldofinder.provider import (
@@ -21,6 +20,7 @@ from waldofinder.provider import (
     public_models,
     supports_effort,
 )
+from waldofinder.raster import Raster
 
 MODELS = ["google/gemini-4-argon", "openai/gpt-6.1-sol"]
 # Historical baseline is immutable even when the app prompt changes.
@@ -267,9 +267,9 @@ def prepare(output, repeats):
     source = Path("data/beach-high-resolution.jpg")
     source_run = Path("runs/web-3f839032a69c4275a0f14ed32430280e")
     (output / "reference.png").write_bytes((source_run / "reference.png").read_bytes())
-    with Image.open(source) as im:
-        for name, case in CASES.items():
-            im.crop(case["box"]).save(output / f"{name}.png")
+    im = Raster.open(source)
+    for name, case in CASES.items():
+        im.crop(case["box"]).save(output / f"{name}.png")
     # The exact known failing crop, including original encoding, is the positive.
     (output / "positive.png").write_bytes((source_run / "model-00/crops/root.1.0.png").read_bytes())
     return {
@@ -586,12 +586,12 @@ def render(output, record, export_name="results.json"):
             )
             if not rows:
                 continue
-            sheet = Image.new("RGB", (810 * 3, 590 * math.ceil(len(rows) / 3)), "#111827")
-            draw = ImageDraw.Draw(sheet)
+            sheet = Raster.blank((810 * 3, 590 * math.ceil(len(rows) / 3)), "#111827")
+            draw = sheet
             for i, row in enumerate(rows):
                 x, y = (i % 3) * 810, (i // 3) * 590
-                im = Image.open(output / f"{row['case']}.png").convert("RGB").resize((810, 520))
-                ink = ImageDraw.Draw(im)
+                im = Raster.open(output / f"{row['case']}.png").resize((810, 520))
+                ink = im
                 case = CASES[row["case"]]
                 if case["expected"] == "present":
                     x0, y0, _, _ = case["box"]

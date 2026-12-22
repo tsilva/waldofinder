@@ -10,7 +10,8 @@ from datetime import UTC, datetime
 from io import BytesIO
 
 import httpx
-from PIL import Image
+
+from waldofinder.raster import Raster
 
 from .credentials import (
     CredentialError,
@@ -102,8 +103,8 @@ LOCALIZATION_ENCODING = {"format": "JPEG", "quality": 90, "subsampling": 0, "opt
 
 
 def encode_decision_image(image, max_edge):
-    prepared = image.convert("RGB")
-    prepared.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
+    prepared = image.copy()
+    prepared.thumbnail((max_edge, max_edge), "lanczos3")
     stream = BytesIO()
     prepared.save(stream, **DECISION_IMAGE_ENCODING)
     return stream.getvalue()
@@ -114,7 +115,7 @@ def encode_search_image(image, *, localization=False, model=None):
         return encode_decision_image(image, DECISION_MAX_EDGE), "image/webp"
     stream = BytesIO()
     if localization:
-        image.convert("RGB").save(stream, **LOCALIZATION_ENCODING)
+        image.save(stream, **LOCALIZATION_ENCODING)
     else:
         image.save(stream, format="PNG")
     return stream.getvalue(), "image/jpeg" if localization else "image/png"
@@ -296,7 +297,7 @@ class OpenRouter:
             references = {"waldo": self.reference, **getattr(self, "distractors", {})}
             self._decision_references = {
                 name: encode_decision_image(
-                    Image.open(BytesIO(ref.png)), DECISION_REFERENCE_MAX_EDGE
+                    Raster.open(BytesIO(ref.png)), DECISION_REFERENCE_MAX_EDGE
                 )
                 for name, ref in references.items()
             }
@@ -507,7 +508,7 @@ class OpenRouter:
                         "question": body["questions"]["waldo"],
                         "search_image_encoding": DECISION_IMAGE_ENCODING,
                         "search_image_max_edge": DECISION_MAX_EDGE,
-                        "search_image_size": list(Image.open(BytesIO(raw_image)).size),
+                        "search_image_size": list(Raster.open(BytesIO(raw_image)).size),
                         "search_image_sha256": hashlib.sha256(raw_image).hexdigest(),
                         "reference_encoding": DECISION_IMAGE_ENCODING,
                         "reference_max_edge": DECISION_REFERENCE_MAX_EDGE,

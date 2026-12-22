@@ -16,7 +16,8 @@ from io import BytesIO
 from pathlib import Path
 
 import httpx
-from PIL import Image
+
+from waldofinder.raster import Raster
 
 from .distractor_references import validate as validate_baseline
 from .image_detail import CASES, SCHEMA, evaluate, parse_answer, sha
@@ -377,9 +378,9 @@ def request(client, folder, record, job):
             row["usage"] = safe_usage(payload.get("usage", {}))
             row["returned_model"] = safe_id(payload.get("model"))
             raw = base64.b64decode(payload["data"][0]["b64_json"], validate=True)
-            with Image.open(BytesIO(raw)) as image:
-                image.load()
-                row["output_size"] = list(image.size)
+            image = Raster.open(BytesIO(raw))
+
+            row["output_size"] = list(image.size)
             filename = f"image-{case}-{replicate:02}.png"
             (folder / filename).write_bytes(raw)
             row.update(

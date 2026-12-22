@@ -10,7 +10,7 @@ from .provider import ProviderError, encode_search_image
 
 
 def _search(image, models, provider, config, outputs, on_event, cancel, on_model_finished):
-    image.load()
+
     started = time.monotonic()
     root = Region("root", (0, 0, *image.size))
     initial = (

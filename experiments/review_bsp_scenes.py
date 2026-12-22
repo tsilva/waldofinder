@@ -5,7 +5,7 @@ import html
 import json
 from pathlib import Path
 
-from PIL import Image
+from waldofinder.raster import Raster
 
 
 def scene_label(scene):
@@ -30,19 +30,19 @@ def build_review(output):
         folder = output / name
         x, y = scene["ground_truth"]["point"]
         w, h = scene["dimensions"]
-        with Image.open(folder / "input.png") as image:
-            preview = image.copy()
-            preview.thumbnail((1400, 1000))
-            preview.save(folder / "preview.jpg", quality=85)
-            bounds = scene["ground_truth"]["bbox"]
-            margin = 60
-            box = (
-                max(0, int(bounds[0]) - margin),
-                max(0, int(bounds[1]) - margin),
-                min(w, int(bounds[2]) + margin),
-                min(h, int(bounds[3]) + margin),
-            )
-            image.crop(box).save(folder / "target-context.png")
+        image = Raster.open(folder / "input.png")
+        preview = image.copy()
+        preview.thumbnail((1400, 1000))
+        preview.save(folder / "preview.jpg", quality=85)
+        bounds = scene["ground_truth"]["bbox"]
+        margin = 60
+        box = (
+            max(0, int(bounds[0]) - margin),
+            max(0, int(bounds[1]) - margin),
+            min(w, int(bounds[2]) + margin),
+            min(h, int(bounds[3]) + margin),
+        )
+        image.crop(box).save(folder / "target-context.png")
         rectangles = []
         reasons = []
         for candidate in row["candidates"]:

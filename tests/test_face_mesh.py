@@ -2,11 +2,11 @@ import json
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.face_mesh import ask_face, face_cells, face_mesh, face_questions
 from tests.test_recenter_search import fake_provider
 from waldofinder.provider import ProviderError
+from waldofinder.raster import Raster
 
 
 def answer(yes=0.8):
@@ -49,8 +49,8 @@ def test_actual_client_batches_twenty_face_questions_and_one_final_question():
 
     provider = fake_provider(handler)
     try:
-        ask_face(provider, Image.new("RGB", (1000, 800)))
-        ask_face(provider, Image.new("RGB", (40, 32)), whole=True)
+        ask_face(provider, Raster.blank((1000, 800)))
+        ask_face(provider, Raster.blank((40, 32)), whole=True)
         assert [len(c["questions"]) for c in calls] == [20, 1]
     finally:
         provider.client.close()

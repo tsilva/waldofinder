@@ -2,7 +2,6 @@ import json
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.verify_identity import (
     LABEL,
@@ -15,6 +14,7 @@ from experiments.verify_identity import (
     verify,
 )
 from tests.test_recenter_search import choice, fake_provider
+from waldofinder.raster import Raster
 
 
 def evidence(identity="waldo", eyewear="round_glasses", headwear="bobble_hat", lower="unresolved"):
@@ -59,7 +59,7 @@ def test_low_identity_confidence_and_request_errors_do_not_count_as_absence():
 
 
 def test_head_focus_uses_model_bands_with_source_pixel_floors_and_clamped_bounds():
-    image = Image.new("RGB", (104, 247))
+    image = Raster.blank((104, 247))
     focused, box = head_view(image, {"x": choice("band4"), "y": choice("band0")})
     assert focused.size == (64, 148)
     assert box[2] == 104 and box[1] == 0
@@ -80,7 +80,7 @@ def test_actual_client_receives_custom_identity_questions_and_neutral_search_lab
 
     provider = fake_provider(handler)
     try:
-        row = verify(provider, Image.new("RGB", (104, 247)), locate=True)
+        row = verify(provider, Raster.blank((104, 247)), locate=True)
         assert row["request_settings"]["prompt_version"] == VERSION
         assert verdict(row) == "accept"
     finally:

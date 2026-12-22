@@ -5,10 +5,10 @@ from io import BytesIO
 
 import httpx
 import pytest
-from PIL import Image
 
 from experiments.focused_verification import CONTEXT, HEAD, focus_box, questions, verdict, verify
 from tests.test_recenter_search import choice, fake_provider
+from waldofinder.raster import Raster
 
 
 def evidence():
@@ -60,7 +60,7 @@ def test_actual_client_sends_five_labeled_images_and_records_both_search_hashes(
         assert len(images) == 5
         assert [p["image_url"]["detail"] for p in images] == ["auto"] * 3 + ["high"] * 2
         sizes = [
-            Image.open(BytesIO(base64.b64decode(p["image_url"]["url"].split(",")[1]))).size
+            Raster.open(BytesIO(base64.b64decode(p["image_url"]["url"].split(",")[1]))).size
             for p in images
         ]
         assert sizes[-2:] == [(308, 396), (123, 158)]
@@ -70,7 +70,7 @@ def test_actual_client_sends_five_labeled_images_and_records_both_search_hashes(
 
     provider = fake_provider(handler)
     try:
-        row = verify(provider, Image.new("RGB", (308, 396)), Image.new("RGB", (123, 158)))
+        row = verify(provider, Raster.blank((308, 396)), Raster.blank((123, 158)))
         assert row["request_settings"]["additional_images"][0]["label"] == HEAD
         assert len(row["request_settings"]["additional_images"][0]["sha256"]) == len(
             hashlib.sha256().hexdigest()

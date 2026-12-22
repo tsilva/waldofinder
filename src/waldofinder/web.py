@@ -158,11 +158,11 @@ class Handler(BaseHTTPRequestHandler):
             # Normalize EXIF and RGB for identical browser and inference coordinates.
             from io import BytesIO
 
-            from PIL import Image, ImageOps
+            from waldofinder.raster import Raster
 
             stream = BytesIO()
-            with Image.open(app.image(parts[2])) as source:
-                ImageOps.exif_transpose(source).convert("RGB").save(stream, format="PNG")
+            source = Raster.open(app.image(parts[2]))
+            source.save(stream, format="PNG")
             raw = stream.getvalue()
             self.headers_for(200, "image/png", len(raw))
             self.wfile.write(raw)
