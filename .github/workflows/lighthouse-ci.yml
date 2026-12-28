@@ -25,6 +25,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/protected-lighthouse-ci.yml@c73183789a39ae9cb2543ae5c3059c8cbe64121a
+    uses: tsilva/.github/.github/workflows/protected-lighthouse-ci.yml@2847031508ac85758de6089ba3f90c90989c29b7
     with:
       sample-timings: true
