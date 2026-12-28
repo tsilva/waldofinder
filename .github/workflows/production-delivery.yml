@@ -93,7 +93,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: tsilva/.github/.github/workflows/broker-sentry.yml@0f34af90c8e55422defa7b4a6b8b21e03bd9e914
+    uses: tsilva/.github/.github/workflows/broker-sentry.yml@2847031508ac85758de6089ba3f90c90989c29b7
     with:
       project_id: prj_9JcFTUe60qgFgxkAazfm01UcpXnA
       project_name: waldofinder
